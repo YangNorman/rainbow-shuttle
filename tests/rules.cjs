@@ -1,0 +1,76 @@
+const assert=require('node:assert/strict');
+const Art=require('../art.js');
+const G=require('../engine.js');
+function invariant(s) {
+  let total=0;
+  const counts={};
+  for(const c of s.grid)if(c){assert(Art.palette[c]);counts[c]=(counts[c]||0)+1;total++}
+  const ids=new Set();
+  for(const b of [...s.lanes.flat(),...s.dock.filter(Boolean)]){
+    assert(!ids.has(b.id)); ids.add(b.id);
+    assert(b.left>0 && b.left<=b.cap);
+    counts[b.color]-=b.left;
+  }
+  assert.equal(total,s.remaining);
+  assert(Object.values(counts).every(v=>v===0));
+}
+function next(s) {
+  const id=Math.min(...s.lanes.map(l=>l[0]?.id??Infinity));
+  return s.lanes.findIndex(l=>l[0]?.id===id);
+}
+let moves=0,blocks=0,assisted=0;
+const grids=new Set();
+const levels=[...Array.from({length:Number(process.argv[2]||120)},(_,i)=>i+1),99999,99999999,1234567890123];
+for(const level of levels) {
+  let s=G.create(level);
+  grids.add(s.grid.join(''));
+  const start=G.snapshot(s);
+  invariant(s);
+  while(s.status==='play'){
+    const index=next(s);
+    assert(G.move(s,'dispatch',index),'Plan failed in '+level);
+    invariant(s);
+  }
+  assert.equal(s.status,'won','Level '+level);
+  assert.equal(s.remaining,0);
+  assert(start.remaining===G.SIZE);
+  assert.equal(start.lanes.flat().length,s.moves);
+  moves+=s.moves;
+  s=G.snapshot(start);
+  while(s.status==='play' && s.moves<100){
+    const i=G.hint(s);
+    assert(G.move(s,'dispatch',i));
+    invariant(s);
+  }
+  if(s.status==='won')assisted++;
+  s=G.snapshot(start);
+  for(let step=0;step<100 && s.status==='play';step++){
+    const bad=s.lanes.map((l,i)=>[l[0],i]).filter(([b])=>b && b.ice<=s.departed)
+      .sort(([a],[b])=>G.reachable(s.grid,a.color).length-G.reachable(s.grid,b.color).length);
+    assert(G.move(s,'dispatch',bad[0][1]));
+    invariant(s);
+  }
+  if(s.status==='blocked'){
+    blocks++;
+    const copy=G.snapshot(s);
+    assert(G.move(copy,'rescue'));
+    assert.equal(copy.status,'play');
+    assert.equal(G.move(copy,'rescue'),null);
+    invariant(copy);
+    assert(G.move(s,'unlock'));
+    assert.equal(s.dock.length,6);
+    assert.equal(G.move(s,'unlock'),null);
+    if(s.dock.some(Boolean))assert(G.move(s,'back',s.dock.findIndex(Boolean)));
+    invariant(s);
+  }
+  s=G.snapshot(start);
+  assert(G.move(s,'shuffle'));
+  assert.equal(G.move(s,'shuffle'),null);
+  assert(G.move(s,'boost',0));
+  assert(G.move(s,'erase',s.grid.find(Boolean)));
+  invariant(s);
+}
+assert.equal(grids.size,levels.length);
+assert.equal(assisted,levels.length);
+assert(blocks>0);
+console.log({uniqueBoards:grids.size,solved:levels.length,moves,hintOnlyWins:assisted,deadlocksTested:blocks});

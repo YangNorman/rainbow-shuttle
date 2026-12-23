@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 360 100" fill="none" stroke-linecap="round" stroke-linejoin="round">
+<defs>
+ <g id="c" transform="rotate(-8 80 50)"><path d="M50 29L82 25M52 40l2 4M66 38l2 4M83 36l-4 7M47 54h37M66 50v31M64 56L47 75M72 62l9 9M91 39l15-11M91 56l16-11M90 76l19-15"/></g>
+ <g id="h" transform="rotate(-4 150 50)"><path d="M124 34h21v20h-21ZM135 21v47M121 73l24-5M146 63l3 9M154 28h22M165 29v39M153 70h27"/></g>
+ <g id="b" transform="rotate(3 226 50)"><path d="M198 49h47V24h-47v34q0 13 12 13h28q12 0 12-11M222 27v20"/></g>
+ <g id="s" transform="rotate(7 293 50)"><path d="M263 48h58M292 24v48M270 74h44"/></g>
+ <g id="word"><use xlink:href="#c"/><use xlink:href="#h"/><use xlink:href="#b"/><use xlink:href="#s"/></g>
+ <path id="twinkle" d="M0-15Q2-2 13 0Q2 2 0 15Q-2 2-13 0Q-2-2 0-15" fill="#ffec60" stroke="white" stroke-width="3"/>
+</defs>
+<use xlink:href="#word" stroke="#398bca" stroke-width="25" y="5"/>
+<use xlink:href="#word" stroke="#fff" stroke-width="25"/>
+<use xlink:href="#word" stroke="#233865" stroke-width="18"/>
+<use xlink:href="#word" stroke="#233865" stroke-width="18" y="3"/>
+<g stroke-width="10.5">
+ <use xlink:href="#c" stroke="#ff6871"/><use xlink:href="#h" stroke="#ffcf33"/>
+ <use xlink:href="#b" stroke="#55df95"/><use xlink:href="#s" stroke="#45c9ff"/>
+</g>
+<use xlink:href="#twinkle" transform="translate(19 41) rotate(-8)"/>
+<use xlink:href="#twinkle" transform="translate(342 27) scale(.9)"/>
+<circle fill="#fff" cx="32" cy="14" r="4"/><circle fill="#fff" cx="337" cy="65" r="4"/>
+</svg>
