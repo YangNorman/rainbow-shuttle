@@ -20,15 +20,23 @@ function next(s) {
 }
 let moves=0,blocks=0,assisted=0;
 const grids=new Set();
+for(let start of [1,61,121]){
+  const names=new Set(Array.from({length:60},(_,i)=>Art.scene(start+i).name));
+  assert.equal(names.size,60);
+}
+assert.equal(Art.scene(114).name,'彩虹独角兽');
 const levels=[...Array.from({length:Number(process.argv[2]||120)},(_,i)=>i+1),99999,99999999,1234567890123];
 for(const level of levels) {
   let s=G.create(level);
   grids.add(s.grid.join(''));
   const start=G.snapshot(s);
+  assert.deepEqual(G.create(level),start);
+  if(level===4)assert(s.lanes.some(lane=>lane[1]?.hidden));
   invariant(s);
   while(s.status==='play'){
     const index=next(s);
     assert(G.move(s,'dispatch',index),'Plan failed in '+level);
+    assert(s.dock.filter(Boolean).length<=G.difficulty(level).pressure);
     invariant(s);
   }
   assert.equal(s.status,'won','Level '+level);
@@ -73,4 +81,4 @@ for(const level of levels) {
 assert.equal(grids.size,levels.length);
 assert.equal(assisted,levels.length);
 assert(blocks>0);
-console.log({uniqueBoards:grids.size,solved:levels.length,moves,hintOnlyWins:assisted,deadlocksTested:blocks});
+console.log({uniqueBoards:grids.size,solved:levels.length,moves,referenceRouteWins:assisted,deadlocksTested:blocks});

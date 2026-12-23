@@ -270,27 +270,30 @@
     ]]
   ];
 
+  const extras=typeof module!=='undefined'?require('./extras.js'):root.PixelExtras;
+  scenes.push(...extras);
+
   function seedFor(level) {
     let n=2166136261;
     for(const d of String(level))n=Math.imul(n^d.charCodeAt(0),16777619);
     return n>>>0;
   }
   function scene(level) {
-    const tour=Math.floor((level-1)/scenes.length);
+    const chapter=Math.floor((level-1)/scenes.length), tour=Math.floor((level-1)/12);
     let seed=seedFor(level);
     const roll=max=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return Math.floor(seed*max/4294967296)};
-    // Permute the twelve motifs in each new chapter without repeating a motif within it.
+    // Permute the full set of motifs in each new chapter without repeating a motif within it.
     const order=Array.from({length:scenes.length},(_,i)=>i);
-    let deck=seedFor(tour);
-    if(tour)for(let i=order.length-1;i>0;i--){
+    let deck=seedFor(chapter);
+    if(chapter)for(let i=order.length-1;i>0;i--){
       deck=(Math.imul(deck,1664525)+1013904223)>>>0;
       const j=deck%(i+1);
       [order[i],order[j]]=[order[j],order[i]];
     }
-    if(tour===9){const u=order.indexOf(0);[order[u],order[5]]=[order[5],order[u]]}
+    if(chapter===1){const u=order.indexOf(0);[order[u],order[53]]=[order[53],order[u]]}
     const number=order[(level-1)%scenes.length];
     const [name, sprite]=scenes[number];
-    const night=number===2 || (tour>0 && number!==0 && roll(7)===0);
+    const night=[2,46,57,55,58].includes(number) || (chapter>0 && number!==0 && roll(7)===0);
     const sky=night?'V':(tour && number!==0?'AABPT'[roll(5)]:['A','A','B','P','A','A','A','B','A','P','A','P'][number]);
     const grid=Array(W*H).fill(sky);
     function put(x,y,c) {
@@ -339,18 +342,48 @@
     star(tour?roll(5):3,tour?roll(9):8,'Y');
     star(tour?27+roll(5):28,tour?9+roll(10):11,'W');
     star(1,tour?13+roll(7):18,'W');
+    if(number>=12 && !night){
+      const setting=number>=48&&number<=51?1:(number+chapter)%6;
+      if(setting===1){
+        for(let y=0;y<H;y++)for(let x=0;x<W;x++)put(x,y,y<3?'W':y<9?'A':y<23?'B':'T');
+        for(let i=0;i<10;i++){
+          const x=roll(33),y=roll(22)+4;
+          stamp(x,y,['.W','WA']);
+        }
+        for(const x of [1,5,28,31])stamp(x,H-6-roll(3),['.G.','GG.','.GG','GG.','.G.','.G.']);
+      }else if(setting===2){
+        for(const x of [0,5,23,28])stamp(x,16+roll(4),['..G..','.GGG.','GGGGG','.GTG.','GGTGG','..C..','..C..']);
+      }else if(setting===3){
+        for(let x=0;x<W;x++){
+          for(let y=0;y<8;y++)put(x,y,'VVPPRROO'[y]);
+          put(x,H-2-(x%4<2?1:0),'W');
+        }
+        cloud(0,3);cloud(22,5);
+      }else if(setting===4){
+        for(let x=0;x<W;x+=5){
+          const y=H-6-roll(7);const c='VBT'[roll(3)];
+          for(let h=y;h<H-2;h++)for(let j=0;j<4;j++)
+            put(x+j,h,j%2&&h%2?'Y':c);
+        }
+      }else if(setting===5){
+        for(let x=0;x<W;x++){
+          for(let y=H-9+Math.round(2*Math.sin(x/2));y<H;y++)put(x,y,y>H-5?'W':'A');
+          if(x%3===0)put(x,roll(16),'W');
+        }
+      }
+    }
     const sw=Math.max(...sprite.map(r=>r.length));
     const x0=Math.floor((W-sw)/2)+(tour?roll(7)-3:0);
-    const y0=H-sprite.length-(number===0?2:3)-(tour?roll(3):0);
+    const y0=Math.max(1,H-sprite.length-(number===0?2:3)-(tour?roll(3):0));
     stamp(x0,y0,sprite);
     if (tour && roll(2)===1) {
       for(let y=0;y<H;y++)grid.splice(y*W,W,...grid.slice(y*W,y*W+W).reverse());
     }
-    const swaps=tour && number!==0?['RB','AV','PT','YO','GB','PR','TA','VB','AP'][roll(9)]:'';
+    const swaps=chapter && number!==0?['RB','AV','PT','YO','GB','PR','TA','VB','AP'][roll(9)]:'';
     if(swaps)grid.forEach((c,i)=>{if(swaps.includes(c))grid[i]=c===swaps[0]?swaps[1]:swaps[0]});
     return {name, grid};
   }
-  const art={W,H,palette,scene,seedFor};
+  const art={W,H,palette,scene,seedFor,themeCount:scenes.length};
   if(typeof module!=='undefined') module.exports=art;
   else root.Art=art;
 })(globalThis);

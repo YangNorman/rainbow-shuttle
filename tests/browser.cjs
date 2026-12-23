@@ -13,7 +13,7 @@ fs.mkdirSync(output,{recursive:true});
  const page=await ctx.newPage(), errors=[];
  page.on('pageerror',e=>errors.push(String(e)));
  page.on('console',m=>{if(m.type()==='error')errors.push(m.text())});
- page.setDefaultTimeout(5500);
+ page.setDefaultTimeout(14000);
  const shot=name=>page.screenshot({path:output+name+'.png'});
  const check=async()=>assert.equal(await page.evaluate(()=>document.documentElement.scrollHeight<=innerHeight+1&&document.documentElement.scrollWidth<=innerWidth+1),true,'layout scrolls');
  const tab=selector=>page.locator(selector).tap();
@@ -23,36 +23,63 @@ fs.mkdirSync(output,{recursive:true});
  const lane=i=>'[data-lane="'+i+'"]';
  await page.goto(base,{waitUntil:'networkidle'});
  await check();await shot('mobile');
+ const tapRear=async()=>{
+   const previews=page.locator('.next');
+   const before=await page.locator('#lanes').innerText();
+   for(const el of await previews.all()){
+     const rect=await el.boundingBox();
+     await page.touchscreen.tap(rect.x+rect.width*.5,rect.y+rect.height*.3);
+   }
+   assert.equal(await page.locator('#lanes').innerText(),before);
+   assert.equal(await page.locator('.ghost').count(),0);
+   assert.equal(await count(),'0 / 952');
+ };
+ const waitIdle=()=>page.locator('.ghost').first().waitFor({state:'detached'});
+ await tapRear();
  await btn('提示');await visible('.hinted');
- await tab(lane(1));await page.waitForTimeout(295);await shot('boarding');
- await page.waitForTimeout(1050);
- assert.equal(await count(),'34 / 952');
+ await tab(lane(1));await page.waitForTimeout(350);assert.equal(await count(),'0 / 952');
+ await page.waitForTimeout(1650);await shot('boarding');
+ const seated=parseInt(await count(),10);assert(seated>0&&seated<34);
+ await btn('暂停游戏');const frozen=await count();await page.waitForTimeout(600);assert.equal(frozen,await count());
+ await btn('继续游戏');await waitIdle();assert.equal(await count(),'34 / 952');
  await page.reload({waitUntil:'networkidle'});assert.equal(await count(),'34 / 952');
  await btn('撤回上一步');assert.equal(await count(),'0 / 952');
  await btn('关闭声音');await btn('开启声音');
  await btn('暂停游戏');await btn('速度 ×1');await btn('玩法说明');await btn('知道了');
- await tab(lane(0));await page.waitForTimeout(550);
+ await tab(lane(0));await waitIdle();
  await visible('.occupied');await shot('waiting');
  await btn('移出');await tab('.occupied');assert.equal(await page.locator('.occupied').count(),0);
  await btn('撤回上一步');await btn('撤回上一步');
- await btn('升级');await tab(lane(0));
+ await btn('升级');await tab(lane(0));await waitIdle();
  assert.equal(await count(),'60 / 952');await btn('撤回上一步');
  await btn('刷新');await btn('确认刷新');await btn('撤回上一步');
- await btn('消除');await tab('#board');assert.notEqual(await count(),'0 / 952');await btn('撤回上一步');
+ await btn('消除');await tab('#board');await page.waitForTimeout(500);assert.notEqual(await count(),'0 / 952');await btn('撤回上一步');
  await btn('免费解锁第六个车位');assert.equal(await page.locator('.space.lock').count(),0);await btn('撤回上一步');
  await btn('选择关卡');await btn('下一页 ›');await btn('‹ 上一页');await shot('choose');await btn('关闭');
  console.log('Motion, sound, reload, undo, all four powers, extra slot and picker passed');
+ await tab(lane(1));await page.waitForTimeout(290);await tab(lane(2));
+ assert.equal(await page.locator('.ghost').count(),2);
+ await page.waitForTimeout(820);await shot('multi');
+ await waitIdle();assert.equal(await count(),'93 / 952');
+ await btn('暂停游戏');await btn('重玩本关');await btn('重新开始');
  await page.emulateMedia({reducedMotion:'reduce'});
- for(let level=1;level<=4;level++){
+ for(let level=1;level<=6;level++){
    const s=G.create(level);
    assert.match(await page.locator('#level').innerText(),new RegExp('第 '+level+' 关'));
    if(level===3)await shot('five-lanes');
+   if(level===4){await tapRear();assert(await page.locator('.mystery').count());await shot('mystery')}
+   let reveal=false;
    while(s.status==='play'){
      const i=G.hint(s);assert(i>=0);
+     const preview=s.lanes[i][1];
      assert(G.move(s,'dispatch',i));
      await tab(lane(i));
+     if(preview?.hidden){
+       assert.equal(await page.locator(lane(i)+' .front b').innerText(),String(preview.left));reveal=true;
+     }
      assert.equal(await count(),(G.SIZE-s.remaining)+' / '+G.SIZE);
    }
+   if(level===4)assert(reveal);
    await visible('[data-do="next"]');
    if(level===1)await shot('win');
    console.log('Played through',level,s.moves,'buses');

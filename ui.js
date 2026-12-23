@@ -13,6 +13,7 @@ const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 let s, history=[], mode='', modal='', toastTimer, audio, muted=false, speed=1, wins={}, streak=0, best=0;
 let restoring=false;
 const pageSize=12;
+const ranks=['初识车站','见习司机','街区穿梭','进阶路线','繁忙干线','换乘高手','调度专家','王牌站长'];
 function save(){
   try{localStorage.setItem(storeKey,JSON.stringify({s,history:history.slice(-8),muted,speed,wins,streak,best}))}catch{}
 }
@@ -42,8 +43,9 @@ function soundIcon(){
   $('sound').setAttribute('aria-label',muted?'开启声音':'关闭声音');
 }
 function renderDock(){
-  const empty=s.dock.filter(b=>!b).length;
+  const empty=s.dock.filter((b,i)=>!b&&!View.busy(i)).length;
   $('dock').innerHTML=s.dock.map((b,i)=>{
+    if(View.busy(i))return '<button class="space occupied" data-slot="'+i+'" aria-label="正在接客" disabled></button>';
     const label=b?Art.palette[b.color][1]+'车还差 '+b.left+' 人':'空车位';
     const style=b?'occupied'+(mode==='back'?' selectable':''):empty===1?'warn':'';
     return '<button class="space '+style+'" data-slot="'+i+'" aria-label="'+label+'" '+(!b?'disabled':'')+'>'+
@@ -51,32 +53,33 @@ function renderDock(){
   }).join('')+(s.dock.length===5?'<button class="space lock" data-action="unlock" aria-label="免费解锁第六个车位">'+icon('lockIcon')+'解锁</button>':'');
 }
 function renderGuide(){
-  $('guideText').textContent=mode?tools[mode][4]:s.dock.filter(b=>!b).length===1?'只剩一个车位，优先发能坐满的车':s.moves===0?'点前排巴士，接走底部同色乘客':'提示 · '+s.name+'　剩 '+s.lanes.flat().length+' 辆';
+  $('guideText').textContent=mode?tools[mode][4]:s.dock.filter((b,i)=>!b&&!View.busy(i)).length===1?'只剩一个车位，优先发能坐满的车':s.moves===0?(s.level<3?'只点前排巴士，接走底部同色乘客':s.level===4?'问号车升到前排才会揭晓颜色':s.level===9?'冰冻车要等足够多的巴士离站':ranks[s.tier]+' · '+s.name):'提示 '+s.hints+' · '+s.name+'　剩 '+s.lanes.flat().length+' 辆';
   $('guideText').style.fontSize=mode?'2.74cqw':'';
-  $('undo').disabled=history.length===0;
+  $('undo').disabled=!history.length||s.undo===0;
+  $('undo').innerHTML=icon('backIcon')+'撤回 '+s.undo;
+  document.querySelector('.guide').classList.toggle('crossing',View.busy());
   $('board').classList.toggle('choose',mode==='erase');
 }
 function draw(advanced){
   $('game').classList.toggle('wide-number',s.level>=1000);
   $('level').textContent=s.level<100000?'第 '+s.level+' 关':String(s.level);
   $('level').style.fontSize=s.level>999999?(Math.min(3.2,33/String(s.level).length))+'cqw':'';
-  $('board').setAttribute('aria-label',s.name+'，剩余 '+s.remaining+' 名乘客');
-  $('count').textContent=(Game.SIZE-s.remaining)+' / '+Game.SIZE;
-  $('fill').style.width=(1-s.remaining/Game.SIZE)*100+'%';
+  View.progress(s);
   View.mosaic($('board'),s.grid);
   renderGuide();renderDock();soundIcon();
   $('lanes').innerHTML=s.lanes.map((lane,i)=>{
     if(!lane.length)return '';
     const b=lane[0], frozen=b.ice>s.departed;
     const label=Art.palette[b.color][1]+'色巴士，'+b.left+' 座'+(frozen?'，还需发走 '+(b.ice-s.departed)+' 辆解冻':'');
-    return '<button class="lane '+(mode==='boost'?'selectable ':'')+(advanced===i?'arrive':'')+'" aria-label="'+label+'" data-lane="'+i+'">'+
-      View.bus(b,'front',s.departed)+(lane[1]?View.bus(lane[1],'next',s.departed):'')+'</button>';
+    return '<div class="track"><button class="lane '+(mode==='boost'?'selectable ':'')+(advanced===i?'arrive':'')+'" aria-label="'+label+'" data-lane="'+i+'">'+
+      View.bus(b,'front',s.departed)+'</button>'+(lane[1]?View.bus(lane[1],'next',s.departed):'')+'</div>';
   }).join('');
   $('powers').innerHTML=Object.entries(tools).map(([key,[name,a,b,edge,desc]])=>
     '<button class="power '+(mode===key?'selected':'')+'" data-power="'+key+'" aria-label="'+name+'" title="'+desc+'" style="--a:'+a+';--b:'+b+';--edge:'+edge+'" '+(!s.uses[key]?'disabled':'')+'>'+
     '<span class="disc">'+icon(key+'Icon')+'<strong>'+(s.uses[key]||'✓')+'</strong></span><span>'+name+'</span></button>').join('');
 }
 function dismiss(){
+  View.freeze(false,speed);
   document.querySelector('.machine').inert=false;
   modal='';$('shade').hidden=true;$('toast').className='';$('dialog').innerHTML='';
 }
@@ -85,7 +88,7 @@ function action(label,command,alt=false){
 }
 function dialog(type,title,content,closable=true){
   document.querySelector('.machine').inert=true;
-  modal=type;$('shade').hidden=false;
+  View.freeze(true);modal=type;$('shade').hidden=false;
   $('dialog').innerHTML='<h2 id="dialogTitle">'+title+'</h2>'+content+(closable?'<button class="close" data-do="close" aria-label="关闭">×</button>':'');
   $('dialog').scrollTop=0;
   $('dialog').querySelector('button:not([disabled])')?.focus({preventScroll:true});
@@ -93,23 +96,28 @@ function dialog(type,title,content,closable=true){
 function pause(){
   if(s.status!=='play')return;
   mode='';draw();
-  dialog('pause','暂停一下','<p>第 '+s.level+' 关 · '+s.name+'<br>已接走 '+(Game.SIZE-s.remaining)+' 人　连胜 '+streak+' 关</p>'+
+  dialog('pause','暂停一下','<p>第 '+s.level+' 关 · '+s.name+' · '+ranks[s.tier]+'<br>已接走 '+$('count').textContent.split(' ')[0]+' 人　连胜 '+streak+' 关</p>'+
     action('继续游戏','close')+'<div class="row">'+action('重玩本关','replay',true)+action('选择关卡','levels',true)+'</div>'+
     '<div class="row">'+action('玩法说明','help',true)+action('速度 ×'+speed,'speed',true)+'</div>');
 }
 function help(){
-  dialog('help','乘车指南','<div class="notes">点击每列最前面的巴士。车顶数字表示还差几人坐满。乘客能沿空格走到底边就会上车，挡路的乘客离开后，会自动继续上车。<br><br>坐满的车自动离站。车位占满且无人能再上车就会堵车。第六个车位每关可免费解锁。<br><br>❄ 表示还要开走几辆车才能解冻。问号车到前排才揭晓颜色。点击灯泡可看提示。<br><br>'+
+  dialog('help','乘车指南','<div class="notes">只能点击每列最前面的巴士。后排仅供预览，问号车升至前排后才揭晓颜色。车顶数字表示还差几人坐满。乘客能沿空格走到底边就会上车，挡路的乘客离开后，会自动继续上车。<br><br>坐满的车自动离站。车位占满且无人能再上车就会堵车。第六个车位每关可免费解锁。<br><br>❄ 表示还要开走几辆车才能解冻。灯泡提示和撤回次数随难度逐步减少。<br><br>'+
     Object.values(tools).map(t=>'<b>'+t[0]+'</b>　'+t[4]+'。').join('<br>')+'</div>'+action('知道了','close'));
 }
 function levels(page=Math.floor((s.level-1)/pageSize)){
   const first=page*pageSize+1;
   let buttons='';
   for(let i=first;i<first+pageSize && Number.isSafeInteger(i);i++){
-    buttons+='<button class="'+(s.level===i?'current':wins[i]?'done':'')+'" style="font-size:'+Math.min(4.25,21/String(i).length)+'cqw" data-do="level-'+i+'">'+i+'<small>'+'★'.repeat(wins[i]||0)+'</small></button>';
+    buttons+='<button class="'+(s.level===i?'current':wins[i]?'done':'')+'" style="font-size:'+Math.min(4.25,21/String(i).length)+'cqw" data-do="level-'+i+'"><canvas data-preview="'+i+'" aria-hidden="true"></canvas>'+i+'<small>'+'★'.repeat(wins[i]||0)+'</small></button>';
   }
   dialog('levels','选择关卡','<div class="pages">'+buttons+'</div>'+
     '<div class="pager"><button data-do="page-'+(page-1)+'" '+(page===0?'disabled':'')+'>‹ 上一页</button><span>第 '+(page+1)+' 页</span><button data-do="page-'+(page+1)+'">下一页 ›</button></div>'+
     '<form class="pager jump" id="jump"><input inputmode="numeric" type="text" maxlength="15" pattern="[0-9]+" placeholder="输入关号" aria-label="跳转关号" required><button type="submit">前往</button><button type="button" data-do="level-114">彩虹第 114 关</button></form>');
+  for(const canvas of $('dialog').querySelectorAll('canvas[data-preview]')){
+    const n=Number(canvas.dataset.preview),a=Art.scene(n);
+    canvas.parentElement.title=a.name+' · '+ranks[Game.difficulty(n).tier];
+    View.mosaic(canvas,a.grid);
+  }
   $('jump').onsubmit=e=>{e.preventDefault();const n=Number(e.target.querySelector('input').value);if(Number.isSafeInteger(n)&&n>=1)choose(n)};
 }
 function choose(n){
@@ -133,26 +141,30 @@ function loss(){
   dialog('blocked','车位满了','<p>还有 '+s.remaining+' 名乘客，暂时没人能上车。<br>已接走的乘客会保留在原车里。</p>'+
     (s.dock.length===5?action('免费解锁第六车位','unlock'):'')+
     (s.uses.rescue?action('免费救援 · 移出三辆车','rescue',s.dock.length===5):'')+
-    '<div class="row">'+(history.length?action('撤回一步','undo',true):'')+action('重新开始','restart',true)+'</div>'+action('选择关卡','levels',true),false);
+    '<div class="row">'+(history.length&&s.undo?action('撤回一步','undo',true):'')+action('重新开始','restart',true)+'</div>'+action('选择关卡','levels',true),false);
 }
+function refreshTraffic(){renderDock();renderGuide()}
 function settleUI(){
-  renderDock();if(s.status==='won')win();else if(s.status==='blocked')loss();
+  refreshTraffic();if(s.status==='won')win();else if(s.status==='blocked')loss();
 }
 function start(level){
-  View.finish();dismiss();history=[];mode='';
+  View.finish(false);dismiss();history=[];mode='';
   if(s && (s.status!=='won'||level!==s.level+1))streak=0;
   s=Game.create(level);draw();save();
 }
 function undo(){
-  View.finish();
-  if(!history.length)return;
-  dismiss();mode='';s=history.pop();tone(390);draw();save();
+  if(!history.length || !s.undo || s.status==='won')return;
+  View.finish(false);
+  const {undo,hints}=s;
+  dismiss();mode='';s=history.pop();s.undo=undo-1;s.hints=hints;tone(390);draw();save();
 }
 function execute(op,index){
-  View.finish();
+  const slot=s.dock.findIndex((b,i)=>!b&&!View.busy(i));
+  if((op==='dispatch'||op==='boost')&&slot<0){toast('车位已满，等一辆车离开');return}
+  if(View.busy()&&op!=='dispatch'&&op!=='boost'&&op!=='unlock'){toast('等乘客坐好后再用道具');return}
   const before=Game.snapshot(s);
   const from=(op==='dispatch'||op==='boost')?View.spot(document.querySelector('[data-lane="'+index+'"] .front'),$('fx').getBoundingClientRect()):null;
-  const events=Game.move(s,op,index);
+  const events=Game.move(s,op,index,slot);
   if(!events){toast('现在无法使用，试试别的车吧');return}
   history.push(before);if(history.length>50)history.shift();
   mode='';dismiss();tone(410);draw(from?index:undefined);
@@ -160,13 +172,16 @@ function execute(op,index){
   if(op==='unlock')toast('新车位已解锁');
   if(op==='shuffle')toast('车队已刷新，冰冻已解除');
   if(op==='rescue')toast('已移出三辆车，可继续发车');
-  View.animate(before,s,events,from,speed,tone,settleUI);
+  if(!events.length&&View.busy()){refreshTraffic();return}
+  View.animate(before,s,events,from,speed,tone,settleUI,refreshTraffic);
 }
 function tip(){
   if(mode){mode='';draw();return}
+  if(!s.hints){toast('本关提示已用完');return}
   const idx=Game.hint(s);
   const el=document.querySelector('[data-lane="'+idx+'"] .front');
-  if(!el)return;
+  if(!el||el.classList.contains('hinted')||View.busy())return;
+  s.hints--;renderGuide();save();
   document.querySelectorAll('.hinted').forEach(n=>n.classList.remove('hinted'));
   el.classList.add('hinted');
   const b=s.lanes[idx][0];
@@ -174,6 +189,7 @@ function tip(){
   toast(n?'这辆车现在能接 '+n+' 人':'先移开这辆车，留意剩余车位');
 }
 function power(key){
+  if(View.busy()){toast('等乘客坐好后再用道具');return}
   if(key==='shuffle'){
     if(s.lanes.flat().length<2){toast('待发车辆不足两辆');return}
     dialog('shuffle','刷新车队','<p>'+tools.shuffle[4]+'。<br>本关可使用一次。</p>'+action('确认刷新','shuffle')+action('取消','close',true));return
@@ -191,7 +207,7 @@ $('game').addEventListener('click',e=>{
   const button=e.target.closest('button');
   if(!button&&e.target!==$('board')&&e.target!==$('shade'))return;
   const data=button?.dataset||{};
-  View.finish();
+  if(View.busy()&&s.status!=='play'&&!modal){return}
   if(modal){
     const cmd=data.do;
     if(!cmd){
@@ -224,7 +240,7 @@ $('game').addEventListener('click',e=>{
     if(mode==='back')execute('back',+data.slot);
     else if(b)toast(Art.palette[b.color][1]+'车再接 '+b.left+' 人就能出发');
   }else if(e.target===$('board')){
-    if(mode!=='erase'){tip();return}
+    if(mode!=='erase'){toast('点最前排的巴士发车');return}
     const r=$('board').getBoundingClientRect();
     const cell=Math.floor((e.clientX-r.left)/r.width*Art.W)+Math.floor((e.clientY-r.top)/r.height*Art.H)*Art.W;
     const c=s.grid[cell];
@@ -235,15 +251,14 @@ function settlePrevious(){restoring=true;settleUI();restoring=false}
 window.addEventListener('keydown',e=>{
   if(e.target.tagName==='INPUT'||e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
   if(e.key==='Escape'){
-    View.finish();
     if(s.status!=='play'){if(modal==='levels')settlePrevious();return}
     if(modal)dismiss();else if(mode){mode='';draw()}else pause();
   }else if(!modal){
-    View.finish();if(modal)return;
+    if(s.status!=='play')return;
     if(e.key==='z')undo();
     else if(e.key==='h')tip();
     else if(/^[1-5]$/.test(e.key)){
-      const el=$('lanes').children[+e.key-1];if(el)dispatch(+el.dataset.lane);
+      const el=$('lanes').querySelectorAll('.lane')[+e.key-1];if(el)dispatch(+el.dataset.lane);
     }
   }
 });
@@ -258,7 +273,9 @@ const direct=Number(new URLSearchParams(location.search).get('level'));
 if(direct>0 && Number.isSafeInteger(direct) && stored?.s?.level!==direct){
   start(direct);
 }else if(stored?.s?.grid?.length===Game.SIZE && stored.s.uses.rescue!==undefined){
-  s=stored.s;history=stored.history||[];draw();settlePrevious();
+  s=stored.s;history=stored.history||[];
+  for(const state of [s,...history])if(state.hints===undefined)Object.assign(state,Game.difficulty(state.level));
+  draw();settlePrevious();
 }else start(1);
 if(direct && window.history.replaceState)try{window.history.replaceState({},'',location.pathname)}catch{}
 })();

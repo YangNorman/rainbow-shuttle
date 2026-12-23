@@ -35,10 +35,10 @@ function mosaic(canvas,grid){
   });
 }
 function bus(b,kind,departed){
-  const iced=b.ice>departed, secret=kind==='next'&&b.hidden;
+  const secret=kind==='next'&&b.hidden, iced=!secret&&b.ice>departed;
   const c=secret?'#917da3':palette[b.color][0];
   const rim=rgb(c,-76), trim=rgb(c,-50), shine=rgb(c,62);
-  return '<div class="bus '+kind+(iced?' frozen':'')+'" data-ice="❄ '+(b.ice-departed)+'" aria-hidden="true">'+
+  return '<div class="bus '+kind+(iced?' frozen':'')+(secret?' mystery':'')+'" data-ice="❄ '+(b.ice-departed)+'" aria-hidden="true">'+
     '<svg viewBox="0 0 72 96" stroke-linejoin="round">'+
     '<g fill="#203053"><rect x="5" y="20" width="62" height="17" rx="4"/><rect x="5" y="63" width="62" height="18" rx="4"/></g>'+
     '<rect x="9" y="4" width="54" height="90" rx="13" fill="'+trim+'" stroke="#202f50" stroke-width="2.7"/>'+
@@ -59,15 +59,23 @@ function spot(el,ref){
   const r=el.getBoundingClientRect();
   return {x:r.left-ref.left+r.width/2,y:r.top-ref.top+r.height/2,w:r.width,h:r.height};
 }
-function rider(x,y,w,c,t){
-  ctx.save();ctx.translate(x,y);ctx.rotate(.13*Math.sin(t/45));
-  const a=palette[c][0],dark=rgb(a,-55);
-  ctx.scale(w/16,w/16);const step=2*Math.sin(t/32);
-  rounded(ctx,-5,3,4,6+step,1.4,dark);rounded(ctx,1,3,4,6-step,1.4,dark);
-  rounded(ctx,-5,0,10,6,2,a);rounded(ctx,-8,-9,16,13,3,dark);
-  rounded(ctx,-7,-9,14,11,3,a);
-  ctx.fillStyle=c==='N'?'#fff':'#27365c';
-  ctx.fillRect(-4,-5,2,3);ctx.fillRect(2,-5,2,3);ctx.restore();
+function rider(x,y,w,c,t,dx,dy){
+  ctx.save();ctx.translate(x,y);
+  const a=palette[c][0],dark=rgb(a,-62),step=Math.sin(t/46);
+  ctx.scale(w/16,w/16);
+  ctx.fillStyle='#21325844';ctx.beginPath();ctx.ellipse(0,8.8,6.8,2.6,0,0,Math.PI*2);ctx.fill();
+  ctx.rotate(.075*step+Math.sign(dx)*.055);
+  ctx.translate(0,-1.5*Math.abs(step));
+  rounded(ctx,-5,3,4,6+step*2,1.5,dark);rounded(ctx,1,3,4,6-step*2,1.5,dark);
+  rounded(ctx,-5,-1,10,8,2.5,dark);rounded(ctx,-4,1,8,4,2,a);
+  rounded(ctx,-8,2+step*2,3.6,4,1.8,a);rounded(ctx,4.4,2-step*2,3.6,4,1.8,a);
+  rounded(ctx,-8,-10,16,13,3.6,dark);rounded(ctx,-7.35,-10,14.7,11.5,3.4,a);
+  rounded(ctx,-5.5,-9,10,1.75,1,'#ffffff59');
+  if(dy>-.6){
+    ctx.fillStyle=c==='N'?'#fff':'#27365c';
+    ctx.fillRect(-4+2.4*dx,-5,2.1,3.1);ctx.fillRect(2+2.4*dx,-5,2.1,3.1);
+  }
+  ctx.restore();
 }
 
 // Route little walkers through the newly open cells back to the station.
@@ -88,103 +96,172 @@ function paths(open,cells){
   });
 }
 let running=null;
-function finish(){
+function busy(i){return !!running && (i===undefined || running.cars.has(i))}
+function freeze(flag,speed){
+  if(running){if(speed)running.speed=speed;running.paused=flag;running.last=performance.now()}
+}
+function progress(s){
+  const pending=running?running.people.filter(r=>r.arrival>running.time).length:0;
+  const value=Game.SIZE-s.remaining-pending, text=value+' / '+Game.SIZE;
+  if(q('count').textContent!==text||board.dataset.level!==String(s.level)){
+    board.dataset.level=String(s.level);
+    q('count').textContent=text;
+    q('fill').style.width=value/Game.SIZE*100+'%';
+    board.setAttribute('aria-label',s.name+'，剩余 '+(Game.SIZE-value)+' 名乘客');
+  }
+}
+function finish(notify=true){
   if(!running)return;
   const job=running;running=null;cancelAnimationFrame(job.frame);
   ctx.clearRect(0,0,fx.width,fx.height);
-  for(const el of job.ghosts)el.remove();
-  job.done();
+  for(const car of job.cars.values())car.el.remove();
+  if(notify){progress(job.s);job.done()}
 }
-function animate(before,after,events,from,speed,tone,done){
-  if(motion.matches||!events.length){done();return}
+function trail(way,coords,target,row,cell,index){
+  const p=way.map(coords),a=p[p.length-1],x=target.x,y=target.y-4.2*cell;
+  if(x>board.getBoundingClientRect().width*1.16){
+    p.push([a[0],row],[board.getBoundingClientRect().width+cell,row],[x,y]);
+  }else{
+    // A short curved approach into the open front doors.
+    const variation=Math.sin(way[0]*4.103)*cell*.24;
+    const offset=[.76,-.76,.18,-.5,.64,-.2][index]*cell;
+    p.push([a[0],row]);
+    for(let j=1;j<=9;j++){
+      const k=j/9;
+      p.push([a[0]+(x-a[0])*k*k*(3-2*k)+variation*Math.sin(k*Math.PI),row+(y-row)*k+offset*Math.sin(k*Math.PI)]);
+    }
+  }
+  const lengths=[0];
+  for(let i=1;i<p.length;i++)
+    lengths.push(lengths[i-1]+Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]));
+  return {p,lengths,length:lengths[lengths.length-1]};
+}
+function animate(before,after,events,from,speed,tone,done,refresh){
+  if(motion.matches || !events.length){finish(false);progress(after);done();return}
   const ref=fx.getBoundingClientRect(), dpr=Math.min(2,window.devicePixelRatio||1);
-  fx.width=Math.floor(ref.width*dpr);fx.height=Math.floor(ref.height*dpr);
-  ctx.setTransform(dpr,0,0,dpr,0,0);
-  const scale=ref.width/100, br=board.getBoundingClientRect(), cell=br.width/W;
+  const br=board.getBoundingClientRect(),cell=br.width/W;
   const left=br.left-ref.left,top=br.top-ref.top;
-  const job=running={done,ghosts:[],frame:0};
-  const riders=[], bursts=[], ghosts=new Map(), open=before.grid.slice();
-  let delay=0, end=0;
   const coords=i=>[left+(i%W+.5)*cell,top+(Math.floor(i/W)+.5)*cell];
+  if(!running){
+    fx.width=Math.floor(ref.width*dpr);fx.height=Math.floor(ref.height*dpr);
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    running={done,s:after,cars:new Map(),people:[],bursts:[],time:0,last:performance.now(),
+      frame:0,refresh,tone,cell,scale:ref.width/100,paused:false,speed,freeAt:new Float64Array(W*H)};
+    running.frame=requestAnimationFrame(frame);
+  }
+  const job=running, now=job.time, open=before.grid.slice();
+  job.speed=speed;
   for(const event of events){
     const {index,bus:b}=event;
     if(event.type==='erase'){
-      for(const i of event.cells)bursts.push({p:coords(i),t:Math.random()*260,c:event.color});
-      end=600;event.cells.forEach(i=>open[i]=null);continue;
+      for(const i of event.cells)job.bursts.push({p:coords(i),t:now+Math.random()*280,c:event.color});
+      event.cells.forEach(i=>open[i]=null);continue;
     }
-    const slot=q('dock').children[index], target=spot(slot,ref);
-    let car=ghosts.get(index);
+    let car=job.cars.get(index);
     if(!car){
-      const el=document.createElement('div');
-      el.className='ghost';
-      el.innerHTML=bus(before.dock[index]||b,'',Infinity);
+      const target=spot(q('dock').children[index],ref);
+      const el=document.createElement('div'),initial=before.dock[index]||b;
+      el.className='ghost';el.innerHTML=bus(initial,'',Infinity);
       el.style.left=target.x+'px';el.style.top=target.y+'px';
-      fx.parentElement.appendChild(el);job.ghosts.push(el);
-      car={el,target,changes:[],label:el.querySelector('b'),exit:Infinity};
-      ghosts.set(index,car);slot.innerHTML='';
+      fx.parentElement.appendChild(el);
+      car={el,target,initial:initial.left,changes:[],label:el.querySelector('b'),exit:Infinity,
+        start:now,ready:now,until:now};
+      job.cars.set(index,car);
     }
-    if(event.type==='in'){car.from=from;end=225;delay=180}
-    if(event.type==='out'){
-      car.exit=end+60;car.at=car.exit+290;
-      for(let j=0;j<15;j++)bursts.push({p:[target.x,target.y-4*scale],t:car.exit-40,c:'YPRAGW'[j%6]});
+    if(event.type==='in'){
+      car.from=from;car.ready=now+530;car.until=car.ready+60;
     }
     if(event.type==='load'){
       const ways=paths(open,event.cells);
-      ways.forEach((way,j)=>{
-        const p=way.map(coords), a=p[p.length-1], dx=target.x-a[0];
-        const row=top+br.height+scale*1.5;
-        p.push([a[0],row],[a[0]+dx*.5,row+scale*2.5],[target.x,target.y-5*scale]);
-        const start=delay+j*280/ways.length, arrival=start+235+Math.min(200,way.length*8);
-        riders.push({p,start,arrival,c:b.color});
-        car.changes.push(arrival);end=Math.max(end,arrival);
-      });
-      delay+=62;
-    }
-  }
-  const duration=Math.max(end+40,...[...ghosts.values()].map(g=>g.at||0));
-  const t0=performance.now();
-  function frame(now){
-    if(!running)return;
-    const time=(now-t0)*speed;
-    ctx.clearRect(0,0,ref.width,ref.height);
-    let chime=false;
-    for(const car of ghosts.values()){
-      const {el,target,from:start,changes}=car;
-      if(start && time<220){
-        const k=(1-time/220)**2;
-        const dx=start.x-target.x,dy=start.y-target.y;
-        el.style.transform='translate(-50%,-50%) translate('+dx*k+'px,'+dy*k+'px) rotate('+(-Math.sign(dx)*Math.sin(k*Math.PI)*44)+'deg)';
-      }else if(time>=car.exit){
-        const k=Math.min(1,(time-car.exit)/285);
-        if(!car.sounded){car.sounded=true;chime=true}
-        el.style.transform='translate(-50%,-50%) translate('+(-target.x-12*scale)*k*k+'px,'+8*scale*Math.min(1,3*k)+'px) rotate('+(180+90*Math.min(1,k*3))+'deg) scale('+(1-.45*k)+')';
-        el.style.opacity=String(Math.min(1,4*(1-k)));
-      }else el.style.transform='translate(-50%,-50%)';
-      if(!car.initial)car.initial=Number(car.label.textContent);
-      car.label.textContent=car.initial-changes.filter(x=>x<=time).length||'✓';
-    }
-    if(chime)tone(930,.09);
-    for(const {p,start,arrival,c} of riders){
-      if(time>=arrival)continue;
-      if(time<start){
-        ctx.drawImage(tile(c),p[0][0]-cell/2,p[0][1]-cell/2,cell,cell);continue;
+      let next=Math.max(car.ready,now+90);
+      for(const way of ways){
+        const route=trail(way,coords,car.target,top+br.height+cell,cell,index);
+        // A follower waits for the rider directly in front to clear the route.
+        const start=Math.max(next,...way.map(i=>job.freeAt[i]));
+        job.freeAt[way[0]]=start+52;next=start+43;
+        const travel=Math.max(780,Math.min(3050,route.length/cell*48+160));
+        const arrival=Math.max(start+travel,car.until+40);
+        job.people.push({...route,start,arrival,c:b.color,index,step:0});
+        car.changes.push(arrival);car.until=arrival;
       }
-      const k=(time-start)/(arrival-start);
-      const f=k<.53?(k/.53)*(p.length-4):(p.length-4)+(k-.53)/.47*3;
-      const i=Math.min(p.length-2,Math.floor(f)), a=p[i],b=p[i+1],r=f-i;
-      rider(a[0]+(b[0]-a[0])*r,a[1]+(b[1]-a[1])*r,cell*(.97+.3*k),c,time+start);
     }
-    bursts.forEach(({p,t,c},j)=>{
-      const k=(time-t)/300;
-      if(k<0||k>1)return;
-      ctx.save();ctx.globalAlpha=1-k;ctx.fillStyle=palette[c][0];
-      ctx.translate(p[0]+Math.cos(j*2.4)*k*scale*11,p[1]-Math.sin(j*2.4)*k*scale*10-scale*10*k*(1-k));
-      ctx.rotate(j+k*4);ctx.fillRect(-scale,-scale,scale*1.1,scale*2);ctx.restore();
-    });
-    if(time>=duration)finish();
-    else job.frame=requestAnimationFrame(frame);
+    if(event.type==='out'){
+      car.exit=car.until+150;
+      for(let j=0;j<22;j++)job.bursts.push({p:[car.target.x,car.target.y-3.5*cell],t:car.exit-130,c:'YPRAGW'[j%6]});
+    }
   }
-  job.frame=requestAnimationFrame(frame);
+  job.refresh();progress(after);
+  // Put reserved cells back visually until their individual departure times.
+  paint(job);
 }
-root.View={mosaic,bus,animate,finish,spot};
+function frame(now){
+  const job=running;if(!job)return;
+  if(!job.paused){
+    job.time+=Math.max(0,Math.min(70,now-job.last))*job.speed;
+    paint(job);
+    progress(job.s);
+    if(!job.cars.size&&!job.bursts.length&&!job.people.length){finish();return}
+  }
+  job.last=now;job.frame=requestAnimationFrame(frame);
+}
+function paint(job){
+  const {time,cell,scale}=job;
+  ctx.clearRect(0,0,fx.width,fx.height);
+  let chime=false,changed=false;
+  for(const [index,car] of job.cars){
+    const {el,target,from,changes}=car;
+    const t=time-car.start;
+    let x=0,y=0,angle=0,size=1;
+    if(from && t<530){
+      const k=1-(1-t/530)**2,dx=from.x-target.x,dy=from.y-target.y;
+      x=dx*(1-k*k*(3-2*k));y=dy*(1-k);
+      angle=-Math.sign(dx)*Math.sin(k*Math.PI)*Math.min(58,Math.abs(dx)/scale*2.4);
+      size=1+.16*(1-k);
+    }else if(time>=car.exit){
+      const k=Math.min(1,(time-car.exit)/560);
+      if(!car.sounded){car.sounded=true;chime=true}
+      x=(-target.x-12*scale)*k*k;y=10*scale*Math.sin(Math.min(1,k*2)*Math.PI/2);
+      angle=-90*Math.min(1,k*2.2);
+      el.style.opacity=String(Math.min(1,5*(1-k)));size=1-k*.21;
+    }
+    const seated=changes.filter(a=>a<=time).length;
+    if(seated && time-changes[seated-1]<60)size*=1.04;
+    const label=String(car.initial-seated||'✓');
+    if(car.label.textContent!==label)car.label.textContent=label;
+    el.style.transform='translate(-50%,-50%) translate('+x+'px,'+y+'px) rotate('+angle+'deg) scale('+size+')';
+    if(time>=(car.exit===Infinity?car.until+60:car.exit+560)){
+      el.remove();job.cars.delete(index);changed=true;
+    }
+  }
+  if(chime)job.tone(930,.09);
+  if(changed)job.refresh();
+  let click=false;
+  job.people=job.people.filter(r=>{
+    const {p,lengths,start,arrival,c}=r;
+    if(time>=arrival){click=true;return false}
+    if(time<start){
+      ctx.drawImage(tile(c),p[0][0]-cell/2,p[0][1]-cell/2,cell+.1,cell+.1);return true;
+    }
+    const k=(time-start)/(arrival-start), dist=k*r.length;
+    while(r.step<p.length-2 && lengths[r.step+1]<dist)r.step++;
+    const i=r.step,a=p[i],b=p[i+1],len=lengths[i+1]-lengths[i]||1;
+    const dx=(b[0]-a[0])/len,dy=(b[1]-a[1])/len;
+    const x=a[0]+dx*(dist-lengths[i]), y=a[1]+dy*(dist-lengths[i]);
+    const bounce=cell*.12*Math.abs(Math.sin((time-start)/45));
+    rider(x,y-bounce,cell*(1+.36*Math.min(1,k*4))*Math.min(1,(1-k)*10),c,time-start,dx,dy);
+    return true;
+  });
+  if(click && time-(job.lastClick||0)>125){
+    job.lastClick=time;job.tone(490+(job.people.length%6)*55,.038);
+  }
+  job.bursts=job.bursts.filter(({p,t,c},j)=>{
+    const k=(time-t)/470;
+    if(k<0)return true;if(k>=1)return false;
+    ctx.save();ctx.globalAlpha=1-k;ctx.fillStyle=palette[c][0];
+    ctx.translate(p[0]+Math.cos(j*2.4)*k*scale*11,p[1]-Math.sin(j*2.4)*k*scale*10-scale*22*k*(1-k));
+    ctx.rotate(j+k*4);ctx.fillRect(-scale,-scale,scale*1.1,scale*2);ctx.restore();
+    return true;
+  });
+}
+root.View={mosaic,bus,animate,finish,spot,busy,freeze,progress};
 })(globalThis);
