@@ -136,3 +136,33 @@ header{height:17.1cqw;padding:0 .8cqw 1cqw;display:flex;justify-content:space-be
  .balloon{display:none}
 }
 @media(prefers-reduced-motion:reduce){*,*::after,*::before{animation:none!important;transition:none!important}}
+/* The chain is tied to a board row. Only the central badge takes taps. */
+.frame{position:relative}
+#gate{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#gate .shadeTop{position:absolute;inset:0 0 auto;height:var(--barrier);background:linear-gradient(#243d690e,#21375434);box-shadow:inset 0 -1.2cqw 2.1cqw #1c2e5a26;transition:opacity .25s}
+.chain{position:absolute;width:50%;height:3.4cqw;top:calc(var(--barrier) - 1.7cqw);background:url(chain.svg) center / 8.65cqw 3.4cqw repeat-x;filter:drop-shadow(0 .45cqw .3cqw #17285677);transition:transform .36s ease-in}
+.chain.start{left:0}
+.chain.end{right:0}
+#gateInfo{position:absolute;pointer-events:auto;top:var(--barrier);left:50%;transform:translate(-50%,-50%);gap:1.35cqw;height:7.2cqw;min-width:20.5cqw;background:linear-gradient(#43557e,#273863);border:.56cqw solid #173053;border-radius:3.2cqw;padding:0 2.4cqw 0 1.25cqw;color:white;font-size:3.2cqw;line-height:1;box-shadow:inset 0 .5cqw #889bc1,0 .6cqw .3cqw #23355662;text-shadow:0 .3cqw #101e36;transition:opacity .2s,scale .2s}
+#gateInfo svg{width:5.2cqw;height:5.2cqw;color:var(--cargo);filter:drop-shadow(.22cqw .2cqw .02cqw #fff) drop-shadow(-.15cqw -.13cqw .02cqw #fff)}
+#gate.opened .shadeTop,#gate.opened #gateInfo{pointer-events:none;opacity:0}
+#gate.opened .start{transform:translateX(-110%)}
+#gate.opened .end{transform:translateX(110%)}
+#board.choose+#gate{visibility:hidden}
+.bus b{font-size:5.35cqw}
+.bus.next b{font-size:4.9cqw}
+.bus .swatch{position:absolute;left:50%;bottom:11%;transform:translateX(-50%);width:61%;border-radius:1.2cqw;font-size:2.12cqw;line-height:1.16;text-align:center;letter-spacing:.02cqw;border:.26cqw solid #223355;white-space:nowrap}
+.bus.next .swatch,.space .swatch,.ghost .swatch{display:none}
+.bus.frozen:after{content:attr(data-ice);inset:5% 3% 15%;background:linear-gradient(132deg,#f6ffffe8,#368bef 48%,#65baf8 86%,#d5ffff);border:.45cqw solid #e8ffff;font-size:3.75cqw;text-shadow:0 .35cqw #215696;letter-spacing:-.2cqw}
+.bus.frozen .swatch{display:none}
+.bus.next{opacity:.96}
+.tactileLane{position:relative;display:grid;place-items:center;touch-action:manipulation}
+.dispatchSwitch{position:absolute;margin:0;inset:0;height:100%;width:100%;opacity:.001;cursor:pointer;touch-action:manipulation}
+.tactileLane:focus-within{outline:.8cqw solid #fff660;border-radius:2cqw}
+.dialog a.action{display:flex;align-items:center;justify-content:center;text-decoration:none}
+.vibe-setting{display:flex;align-items:center;justify-content:space-between;padding:2.8cqw 3.5cqw;border:.46cqw solid #9ebddd;border-radius:3.5cqw;background:#eaf7ff;margin:2.3cqw 0 3.2cqw;cursor:pointer}
+#vibeEnabled:not([switch]){width:5.3cqw;height:5.3cqw}
+#vibeEnabled{accent-color:#157ece;min-height:5cqw;min-width:5cqw}
+#vibeResult{font-size:3cqw;margin-top:1.6cqw}
+#vibeTest:disabled{opacity:.5}
+@media(prefers-reduced-motion:reduce){#gate.opened{display:none}}

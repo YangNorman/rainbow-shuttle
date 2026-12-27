@@ -1,0 +1,7 @@
+{
+  "name": "RainbowShuttle",
+  "icon": "bus.fill",
+  "color": "rgba(23,116,223,1)",
+  "version": "1.0.0",
+  "runInApp": true
+}

@@ -52,34 +52,61 @@ function renderDock(){
       (b?View.bus(b,'',s.departed):'')+'</button>';
   }).join('')+(s.dock.length===5?'<button class="space lock" data-action="unlock" aria-label="免费解锁第六个车位">'+icon('lockIcon')+'解锁</button>':'');
 }
+function guideText(){
+  if(mode)return tools[mode][4];
+  const empty=s.dock.filter((b,i)=>!b&&!View.busy(i)).length;
+  if(empty===1)return '只剩一个车位，优先发能坐满的车';
+  if(!s.moves){
+    if(s.gate?.left)return '先接'+Art.palette[s.gate.color][1]+'色乘客，打开上层的锁';
+    if(s.level<3)return '只点前排巴士，接走底部同色乘客';
+    if(s.level===4)return '问号车升到前排才会揭晓颜色';
+    if(s.level===9)return '冰冻车要等足够多的巴士离站';
+    return ranks[s.tier]+' · '+s.name;
+  }
+  return '提示 '+s.hints+' · '+s.name+'　剩 '+s.lanes.flat().length+' 辆';
+}
 function renderGuide(){
-  $('guideText').textContent=mode?tools[mode][4]:s.dock.filter((b,i)=>!b&&!View.busy(i)).length===1?'只剩一个车位，优先发能坐满的车':s.moves===0?(s.level<3?'只点前排巴士，接走底部同色乘客':s.level===4?'问号车升到前排才会揭晓颜色':s.level===9?'冰冻车要等足够多的巴士离站':ranks[s.tier]+' · '+s.name):'提示 '+s.hints+' · '+s.name+'　剩 '+s.lanes.flat().length+' 辆';
+  $('guideText').textContent=guideText();
   $('guideText').style.fontSize=mode?'2.74cqw':'';
   $('undo').disabled=!history.length||s.undo===0;
   $('undo').innerHTML=icon('backIcon')+'撤回 '+s.undo;
   document.querySelector('.guide').classList.toggle('crossing',View.busy());
   $('board').classList.toggle('choose',mode==='erase');
 }
-function draw(advanced){
+function renderLanes(advanced){
+  const departed=View.departures(s);
+  $('lanes').innerHTML=s.lanes.map((lane,i)=>{
+    if(!lane.length)return '';
+    const b=lane[0], frozen=b.ice>departed;
+    const label=Art.palette[b.color][1]+'色巴士，'+b.left+' 座'+(frozen?'，还需发走 '+(b.ice-departed)+' 辆解冻':'');
+    const cls='lane '+(mode==='boost'?'selectable ':'')+(advanced===i?'arrive':'');
+    const front=View.bus(b,'front',departed);
+    // A direct touch on the actual iPhone switch is optional. It only dispatches
+    // this one visible bus and is never activated by a timer or scripted click.
+    const tactile=Feedback.touchControl && !frozen && !mode && s.status==='play'
+      && s.dock.some((x,j)=>!x&&!View.busy(j));
+    const control=tactile
+      ? '<span class="'+cls+' tactileLane" data-lane="'+i+'">'+front+
+        '<input type="checkbox" switch class="dispatchSwitch" aria-label="发车，'+label+'"></span>'
+      : '<button class="'+cls+'" aria-label="'+label+'" data-lane="'+i+'">'+front+'</button>';
+    return '<div class="track">'+control+(lane[1]?View.bus(lane[1],'next',departed):'')+'</div>';
+  }).join('');
+  $('lanes').dataset.departed=departed;
+}
+function draw(advanced,queued=false){
   $('game').classList.toggle('wide-number',s.level>=1000);
   $('level').textContent=s.level<100000?'第 '+s.level+' 关':String(s.level);
   $('level').style.fontSize=s.level>999999?(Math.min(3.2,33/String(s.level).length))+'cqw':'';
-  View.progress(s);
+  if(!queued)View.progress(s);
   View.mosaic($('board'),s.grid);
   renderGuide();renderDock();soundIcon();
-  $('lanes').innerHTML=s.lanes.map((lane,i)=>{
-    if(!lane.length)return '';
-    const b=lane[0], frozen=b.ice>s.departed;
-    const label=Art.palette[b.color][1]+'色巴士，'+b.left+' 座'+(frozen?'，还需发走 '+(b.ice-s.departed)+' 辆解冻':'');
-    return '<div class="track"><button class="lane '+(mode==='boost'?'selectable ':'')+(advanced===i?'arrive':'')+'" aria-label="'+label+'" data-lane="'+i+'">'+
-      View.bus(b,'front',s.departed)+'</button>'+(lane[1]?View.bus(lane[1],'next',s.departed):'')+'</div>';
-  }).join('');
+  renderLanes(advanced);
   $('powers').innerHTML=Object.entries(tools).map(([key,[name,a,b,edge,desc]])=>
     '<button class="power '+(mode===key?'selected':'')+'" data-power="'+key+'" aria-label="'+name+'" title="'+desc+'" style="--a:'+a+';--b:'+b+';--edge:'+edge+'" '+(!s.uses[key]?'disabled':'')+'>'+
     '<span class="disc">'+icon(key+'Icon')+'<strong>'+(s.uses[key]||'✓')+'</strong></span><span>'+name+'</span></button>').join('');
 }
 function dismiss(){
-  View.freeze(false,speed);
+  View.freeze(false,speed);Feedback.pause(false);
   document.querySelector('.machine').inert=false;
   modal='';$('shade').hidden=true;$('toast').className='';$('dialog').innerHTML='';
 }
@@ -88,20 +115,50 @@ function action(label,command,alt=false){
 }
 function dialog(type,title,content,closable=true){
   document.querySelector('.machine').inert=true;
-  View.freeze(true);modal=type;$('shade').hidden=false;
+  View.freeze(true);Feedback.pause(true);modal=type;$('shade').hidden=false;
   $('dialog').innerHTML='<h2 id="dialogTitle">'+title+'</h2>'+content+(closable?'<button class="close" data-do="close" aria-label="关闭">×</button>':'');
   $('dialog').scrollTop=0;
   $('dialog').querySelector('button:not([disabled])')?.focus({preventScroll:true});
+}
+function tactileTitle(){
+  if(Feedback.kind==='none')return '手机触感';
+  return (Feedback.kind==='touch'?'发车触感':'上车触感')+' · '+(Feedback.enabled?'开':'关');
+}
+function tactileSettings(){
+  const native=Feedback.kind==='native',mobile=Feedback.kind==='vibrate';
+  const text=native?'已连接 iPhone 触感版。乘客抵达车门时轻触，坐满时再重一点。':
+    mobile?'乘客上车时轻震，坐满时稍重。密集到达会合并。能否感受到震动取决于手机和浏览器。':
+    Feedback.kind==='touch'?'点巴士时，部分 iPhone 会轻震。想让手机在乘客上车时震动，请用下方的触感版。':
+    '此浏览器没有可用的上车震动接口。仍可使用声音和车身动画。';
+  const toggle=Feedback.kind==='none'?'':'<label class="vibe-setting">'+
+    (Feedback.allowArrival?'乘客上车时震动':'点巴士时轻触')+
+    '<input type="checkbox" switch id="vibeEnabled" '+(Feedback.enabled?'checked':'')+'></label>';
+  const test=Feedback.allowArrival?'<button class="action" id="vibeTest" data-do="pulse">试震一下</button><div id="vibeResult" role="status"></div>':'';
+  const more=native?'':'<a class="action alt" href="https://yangnorman.github.io/rainbow-shuttle/iphone/" target="_blank" rel="noopener noreferrer">iPhone 触感版 ↗</a>';
+  dialog('tactile','手机触感','<p>'+text+'</p>'+toggle+test+more+action('返回暂停菜单','pause',true));
+  if($('vibeEnabled'))$('vibeEnabled').onchange=e=>{
+    Feedback.set(e.target.checked);
+    if($('vibeTest'))$('vibeTest').disabled=!Feedback.enabled;
+    if($('vibeResult'))$('vibeResult').textContent='';
+    renderLanes();
+  };
+  if($('vibeTest'))$('vibeTest').disabled=!Feedback.enabled;
+}
+async function testPulse(){
+  const el=$('vibeResult');
+  if(!el)return;
+  const sent=await Feedback.test();
+  el.textContent=sent?'已请求震动，请以手机实际触感为准。':'请求未生效，请检查设备支持和系统设置。';
 }
 function pause(){
   if(s.status!=='play')return;
   mode='';draw();
   dialog('pause','暂停一下','<p>第 '+s.level+' 关 · '+s.name+' · '+ranks[s.tier]+'<br>已接走 '+$('count').textContent.split(' ')[0]+' 人　连胜 '+streak+' 关</p>'+
     action('继续游戏','close')+'<div class="row">'+action('重玩本关','replay',true)+action('选择关卡','levels',true)+'</div>'+
-    '<div class="row">'+action('玩法说明','help',true)+action('速度 ×'+speed,'speed',true)+'</div>');
+    '<div class="row">'+action('玩法说明','help',true)+action('速度 ×'+speed,'speed',true)+'</div>'+action(tactileTitle(),'tactile',true));
 }
 function help(){
-  dialog('help','乘车指南','<div class="notes">只能点击每列最前面的巴士。后排仅供预览，问号车升至前排后才揭晓颜色。车顶数字表示还差几人坐满。乘客能沿空格走到底边就会上车，挡路的乘客离开后，会自动继续上车。<br><br>坐满的车自动离站。车位占满且无人能再上车就会堵车。第六个车位每关可免费解锁。<br><br>❄ 表示还要开走几辆车才能解冻。灯泡提示和撤回次数随难度逐步减少。<br><br>'+
+  dialog('help','乘车指南','<div class="notes">只能点击每列最前面的巴士。后排仅供预览，问号车升至前排后才揭晓颜色。车顶数字表示还差几人坐满。乘客能沿空格走到底边就会上车，挡路的乘客离开后，会自动继续上车。<br><br>坐满的车自动离站。车位占满且无人能再上车就会堵车。第六个车位每关可免费解锁。<br><br>冰冻车上的雪花数字表示还需离站的车辆数。颜色锁上方的乘客要等指定颜色接够人数才会放行。点锁可查看目标。灯泡提示和撤回次数随难度逐步减少。<br><br>'+
     Object.values(tools).map(t=>'<b>'+t[0]+'</b>　'+t[4]+'。').join('<br>')+'</div>'+action('知道了','close'));
 }
 function levels(page=Math.floor((s.level-1)/pageSize)){
@@ -138,12 +195,23 @@ function win(){
 }
 function loss(){
   tone(270,.16);tone(175,.2,.12);
-  dialog('blocked','车位满了','<p>还有 '+s.remaining+' 名乘客，暂时没人能上车。<br>已接走的乘客会保留在原车里。</p>'+
-    (s.dock.length===5?action('免费解锁第六车位','unlock'):'')+
-    (s.uses.rescue?action('免费救援 · 移出三辆车','rescue',s.dock.length===5):'')+
+  const iced=s.lanes.every(l=>!l.length||l[0].ice>s.departed);
+  const canExpand=!iced&&s.dock.length===5;
+  const n=Math.min(3,s.dock.filter(Boolean).length);
+  const canShuffle=iced&&s.dock.some(b=>!b)&&s.uses.shuffle&&s.lanes.flat().length>=2;
+  const detail=iced?'前排已全部冻结，暂时没有巴士能离站。':'还有 '+s.remaining+' 名乘客，暂时没人能上车。';
+  const rescue=iced?'免费救援 · 解冻前排':'免费救援 · 移出'+n+'辆车';
+  dialog('blocked',iced?'车队冻结':'车位满了','<p>'+detail+'<br>已接走的乘客会保留在原车里。</p>'+
+    (canExpand?action('免费解锁第六车位','unlock'):'')+
+    (canShuffle?action('使用刷新 · 重排并解冻','shuffle'):'')+
+    (s.uses.rescue?action(rescue,'rescue',canExpand||canShuffle):'')+
     '<div class="row">'+(history.length&&s.undo?action('撤回一步','undo',true):'')+action('重新开始','restart',true)+'</div>'+action('选择关卡','levels',true),false);
 }
-function refreshTraffic(){renderDock();renderGuide()}
+function refreshTraffic(){
+  renderDock();renderGuide();
+  const departed=View.departures(s);
+  if(Number($('lanes').dataset.departed)!==departed || Feedback.touchControl)renderLanes();
+}
 function settleUI(){
   refreshTraffic();if(s.status==='won')win();else if(s.status==='blocked')loss();
 }
@@ -167,11 +235,11 @@ function execute(op,index){
   const events=Game.move(s,op,index,slot);
   if(!events){toast('现在无法使用，试试别的车吧');return}
   history.push(before);if(history.length>50)history.shift();
-  mode='';dismiss();tone(410);draw(from?index:undefined);
+  mode='';dismiss();tone(410);draw(from?index:undefined,events.length>0);
   if(s.status!=='won')save();
   if(op==='unlock')toast('新车位已解锁');
   if(op==='shuffle')toast('车队已刷新，冰冻已解除');
-  if(op==='rescue')toast('已移出三辆车，可继续发车');
+  if(op==='rescue')toast('救援成功，可以继续发车');
   if(!events.length&&View.busy()){refreshTraffic();return}
   View.animate(before,s,events,from,speed,tone,settleUI,refreshTraffic);
 }
@@ -185,7 +253,7 @@ function tip(){
   document.querySelectorAll('.hinted').forEach(n=>n.classList.remove('hinted'));
   el.classList.add('hinted');
   const b=s.lanes[idx][0];
-  const n=Game.reachable(s.grid,b.color,b.left).length;
+  const n=Game.access(s,b.color,b.left).length;
   toast(n?'这辆车现在能接 '+n+' 人':'先移开这辆车，留意剩余车位');
 }
 function power(key){
@@ -200,9 +268,15 @@ function power(key){
 function dispatch(i){
   const b=s.lanes[i]?.[0];if(!b)return;
   if(mode && mode!=='boost'){toast(tools[mode][4]);return}
-  if(mode!=='boost' && b.ice>s.departed){toast('再开走 '+(b.ice-s.departed)+' 辆车即可解冻');return}
+  const departed=View.departures(s);
+  if(mode!=='boost' && b.ice>departed){toast('再开走 '+(b.ice-departed)+' 辆车即可解冻');return}
   execute(mode==='boost'?'boost':'dispatch',i);
 }
+$('lanes').addEventListener('change',e=>{
+  if(!e.target.matches('.dispatchSwitch')||modal||s.status!=='play')return;
+  const index=Number(e.target.closest('.lane').dataset.lane);
+  dispatch(index);
+});
 $('game').addEventListener('click',e=>{
   const button=e.target.closest('button');
   if(!button&&e.target!==$('board')&&e.target!==$('shade'))return;
@@ -220,6 +294,9 @@ $('game').addEventListener('click',e=>{
     if(cmd==='restart'){start(s.level);return}
     if(cmd==='levels'){levels();return}
     if(cmd==='help'){help();return}
+    if(cmd==='pause'){pause();return}
+    if(cmd==='tactile'){tactileSettings();return}
+    if(cmd==='pulse'){testPulse();return}
     if(cmd==='speed'){speed=speed===1?2:1;save();pause();return}
     if(cmd==='undo'){undo();return}
     if(['unlock','shuffle','rescue'].includes(cmd)){execute(cmd);return}
@@ -230,6 +307,10 @@ $('game').addEventListener('click',e=>{
   if(button?.id==='pause')pause();
   else if(button?.id==='sound')toggleSound();
   else if(button?.id==='levels')levels();
+  else if(button?.id==='gateInfo'&&s.gate){
+    const left=$('gate').dataset.left;
+    toast('再接 '+left+' 名'+Art.palette[s.gate.color][1]+'色乘客，放行上层');
+  }
   else if(button?.id==='tip')tip();
   else if(button?.id==='undo')undo();
   else if(data.lane!==undefined)dispatch(+data.lane);
@@ -249,7 +330,7 @@ $('game').addEventListener('click',e=>{
 });
 function settlePrevious(){restoring=true;settleUI();restoring=false}
 window.addEventListener('keydown',e=>{
-  if(e.target.tagName==='INPUT'||e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
+  if((e.target.tagName==='INPUT'&&e.target.type==='text')||e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
   if(e.key==='Escape'){
     if(s.status!=='play'){if(modal==='levels')settlePrevious();return}
     if(modal)dismiss();else if(mode){mode='';draw()}else pause();
@@ -262,8 +343,12 @@ window.addEventListener('keydown',e=>{
     }
   }
 });
-window.addEventListener('resize',View.finish);
-window.addEventListener('pagehide',()=>{View.finish();save()});
+document.addEventListener('visibilitychange',()=>{
+  const paused=document.hidden||!!modal;
+  Feedback.pause(paused);View.freeze(paused,speed);
+});
+window.addEventListener('resize',()=>{if(!modal)View.finish()});
+window.addEventListener('pagehide',()=>{Feedback.stop();View.finish();save()});
 let stored;
 try{stored=JSON.parse(localStorage.getItem(storeKey))}catch{}
 if(stored){
@@ -278,4 +363,5 @@ if(direct>0 && Number.isSafeInteger(direct) && stored?.s?.level!==direct){
   draw();settlePrevious();
 }else start(1);
 if(direct && window.history.replaceState)try{window.history.replaceState({},'',location.pathname)}catch{}
+if(location.hash==='#haptics' && s.status==='play')tactileSettings();
 })();

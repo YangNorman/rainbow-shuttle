@@ -7,7 +7,7 @@
 <title>彩虹巴士 · 像素接客小游戏</title>
 <meta name="description" content="点击巴士，把像素画里的同色乘客送回家。无限闯关，无广告，点开即玩。">
 <link rel="icon" href="cat.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -64,6 +64,11 @@
    </div>
    <div class="frame">
     <canvas id="board" role="img" aria-label="像素乘客"></canvas>
+    <div id="gate" hidden>
+     <div class="shadeTop"></div>
+     <div class="chain start"></div><div class="chain end"></div>
+     <button id="gateInfo" aria-label="查看颜色锁规则"><svg><use href="#lockIcon"/></svg><span id="needed"></span></button>
+    </div>
    </div>
    <section class="platform" aria-label="候车区">
     <div class="guide"><button id="tip" aria-label="提示"><svg><use href="#lamp"/></svg><span id="guideText"></span></button><button id="undo" aria-label="撤回上一步"><svg><use href="#backIcon"/></svg>撤回</button></div>
@@ -77,10 +82,11 @@
  </div>
  <div class="shade" hidden id="shade"><div class="dialog" id="dialog" role="dialog" aria-modal="true" aria-labelledby="dialogTitle"></div></div>
 </main>
-<script src="extras.js?v=2"></script>
-<script src="art.js?v=2"></script>
-<script src="engine.js?v=2"></script>
-<script src="view.js?v=2"></script>
-<script src="ui.js?v=2"></script>
+<script src="extras.js?v=3"></script>
+<script src="art.js?v=3"></script>
+<script src="engine.js?v=3"></script>
+<script src="haptics.js?v=3"></script>
+<script src="view.js?v=3"></script>
+<script src="ui.js?v=3"></script>
 </body>
 </html>

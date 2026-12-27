@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>彩虹巴士 · iPhone 上车触感</title>
+<meta name="theme-color" content="#72ceff">
+<link rel="icon" href="../cat.svg" type="image/svg+xml">
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;min-height:100dvh;padding:max(22px,env(safe-area-inset-top)) 15px max(25px,env(safe-area-inset-bottom));font:16px/1.58 "PingFang SC","Microsoft YaHei",sans-serif;color:#283c66;background:#8bdbff url(../sky.svg) center/cover no-repeat}
+main{max-width:465px;margin:auto}
+.logo{width:64%;max-width:250px;display:block;margin:0 auto 46px}
+article{border-radius:27px;border:3px solid #284571;padding:35px clamp(16px,5vw,30px) 20px;background:#fffdf4;box-shadow:0 6px #4685ba,0 12px 25px #30599442;position:relative}
+.cat{width:120px;position:absolute;top:-55px;left:50%;transform:translateX(-50%)}
+h1{font-size:24px;line-height:1.3;text-align:center;margin:0 0 10px;color:#1f355d}
+p{margin:0 0 14px}
+p.note{font-size:14px;color:#475d7c;margin:10px 0}
+strong{color:#1d5fac}
+a{color:#125b9c;text-underline-offset:3px}
+ol{padding:0;list-style:none;counter-reset:step;margin:18px 0}
+li{position:relative;padding-left:40px;counter-increment:step;margin-bottom:15px}
+li:before{content:counter(step);position:absolute;left:0;top:0;width:26px;height:26px;line-height:26px;border:2px solid #b07530;border-radius:10px;background:#ffdc54;box-shadow:0 2px #d19032;color:#603914;font-weight:900;text-align:center}
+li b{display:block;margin:0 0 4px}
+.cta{display:block;margin:11px 0 5px;background:linear-gradient(#62ceff,#207af5);border:2px solid #245399;border-radius:15px;box-shadow:0 3px #245399,inset 0 3px #ffffff77;padding:8px;text-align:center;text-decoration:none;font-size:17px;font-weight:800;color:white;text-shadow:0 1px 1px #235493}
+.cta.light{background:#daf0ff;box-shadow:0 3px #9ab2d0;border-color:#8daacc;text-shadow:none;color:#294f80}
+details{border-top:1px solid #cbd9e3;padding:12px 0 4px;font-size:14px}
+summary{cursor:pointer;font-weight:bold}
+footer{text-align:center;padding-top:17px;font-weight:700}
+@media(max-width:600px){body{background-size:auto 100%}}
+</style>
+</head>
+<body>
+<main>
+<img class="logo" src="../logo.svg" alt="彩虹巴士">
+<article>
+<img class="cat" src="../cat.svg" alt="">
+<h1>iPhone 上车触感</h1>
+<p>想在乘客到达车门时感到轻震，可以用 <b>Scripting</b> 打开游戏。连续上车时会合并震动，最后一人上车时稍重一点。</p>
+<ol>
+<li><b>在 iPhone 上准备 Scripting</b>已有这个 App 可以跳过。<br><a href="https://apps.apple.com/cn/app/id6479691128" rel="noopener noreferrer">前往 App Store</a></li>
+<li><b>在 Safari 导入一次</b>导入名为 RainbowShuttle 的脚本。可以先<a href="https://github.com/YangNorman/rainbow-shuttle/tree/main/iphone/host">查看源代码</a>。
+<a class="cta" href="scripting://import_scripts?urls=%5B%22https%3A%2F%2Fyangnorman.github.io%2Frainbow-shuttle%2Fiphone%2FRainbowShuttle.zip%22%5D">导入触感版</a></li>
+<li><b>打开游戏，试一下触感</b>在 Scripting 中点 RainbowShuttle。进游戏后点<strong>暂停 → 上车触感 → 试震一下</strong>。
+<a class="cta light" href="scripting://run_single/RainbowShuttle">已导入，开始玩</a></li>
+</ol>
+<p class="note">脚本只打开原游戏网址，并接收三种触感信号。Safari 和 App 的本地存档分开。可以点关卡号跳到之前玩的关卡。</p>
+<details><summary>导入按钮没反应？</summary>
+<p class="note">在微信内请先用 Safari 打开此页。如果没有弹出导入提示，请将下方 ZIP 地址复制到 Scripting 的网址导入功能中。</p>
+<a href="RainbowShuttle.zip" download>下载 RainbowShuttle.zip</a></details>
+<details><summary>试震没有感觉？</summary><p class="note">检查当前游戏是否显示「上车触感」，并确认触感开关已打开。普通 iPhone 网页仅能尝试点车轻触。设备型号、iOS 和系统触感设置会影响结果。</p></details>
+<footer><a href="../">不用 App，直接玩网页版</a></footer>
+</article>
+</main>
+</body>
+</html>

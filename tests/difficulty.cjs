@@ -12,7 +12,7 @@ function choose(s,blind){
     .filter(x=>x.b && x.b.ice<=s.departed);
   for(const opt of pool){
     const {color,left}=opt.b;
-    const n=blind?0:G.reachable(s.grid,color,left).length;
+    const n=blind?0:G.access(s,color,left).length;
     opt.score=n===left?2:n?1:0;
   }
   pool.sort((a,b)=>b.score-a.score||b.tie-a.tie);

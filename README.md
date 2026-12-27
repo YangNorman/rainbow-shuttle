@@ -1,6 +1,6 @@
 # 彩虹巴士 · Rainbow Shuttle
 
-[直接游玩](https://yangnorman.github.io/rainbow-shuttle/) · [跳到彩虹第 114 关](https://yangnorman.github.io/rainbow-shuttle/?level=114)
+[直接游玩](https://yangnorman.github.io/rainbow-shuttle/) · [iPhone 上车触感](https://yangnorman.github.io/rainbow-shuttle/iphone/) · [跳到彩虹第 114 关](https://yangnorman.github.io/rainbow-shuttle/?level=114)
 
 一个手机和电脑都能玩的像素接客小游戏。猫咪站长、巴士、背景和乘客图案由本项目的 SVG、像素阵列和 Canvas 绘制。没有登录、广告或第三方运行时依赖。
 
@@ -10,6 +10,21 @@
 2. 同色乘客沿上下左右相连的空格走到底边上车，不能穿过其他乘客。清出新通道后，已经进站的巴士会继续接人。坐满的车自动离开。
 3. 五个普通车位都占满，且无人能上车时就会堵车。每关可以免费解锁第六个车位，也可用一次救援将三辆车送回队尾。送走全部乘客即可过关。
 4. 点击灯泡看建议，点击关卡号选关。暂停菜单可以切换两倍速。冰冻车显示解冻还需离站的车辆数，问号车到达前排时揭晓。数字键 1 到 5 选择可见列，H 提示，Z 撤回，Esc 暂停或返回。
+
+### 颜色锁
+
+第 10 关起，在 5 或 12 的倍数关卡会出现一条横向锁链。接够锁牌上指定颜色的人数，上面的乘客才会下来。锁牌数字按实际到车门的人数倒数。点击锁牌可看当前目标。天蓝和青绿巴士有文字色标。
+
+### 乘客上车触感
+
+在暂停菜单开关触感。支持 [Vibration API](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/vibrate) 的触屏设备会在乘客到达车门时尝试轻震，满座稍重。密集上车时自动合并。声音和触感可以分别关闭。设备和系统设置会影响实际效果。
+
+iPhone Safari [没有通用振动接口](https://caniuse.com/vibration)。部分版本可在[直接操作系统开关](https://webkit.org/blog/15865/webkit-features-in-safari-18-0/)时提供发车轻触。需要随乘客上车震动时，使用可选的 [iPhone 触感版](https://yangnorman.github.io/rainbow-shuttle/iphone/)，由 Scripting 打开同一游戏页并调用原生轻触。两个运行环境的存档彼此独立。
+
+- [脚本源码](iphone/host/index.tsx)只允许原游戏入口和三种固定事件，不读取账户或剪贴板信息。网页与宿主通过 [WebViewController](https://scriptingapp.github.io/zh/guide/Device%20Capabilities/WebViewController) 传递消息。
+- 执行 `python iphone/package.py` 可从两份源码生成并校验导入包。手机上可用暂停菜单里的「试震一下」检查实际效果。
+
+### 每关道具
 
 | 道具 | 用法 |
 | --- | --- |
@@ -24,15 +39,15 @@
 
 前 60 关各有一幅主题图。之后每 60 关重新排列主题，并按关号变化天空、地形、装饰、配色、朝向和车道。第 114 关保留彩虹独角兽主题。没有预设最后一关。同一版本里相同关号可重玩，主题和部分组合会重复。旧版已开局的关卡保留之前的车队，重玩或换关后使用新版生成规则。
 
-生成器先模拟整条可行路线。部分车必须留在站内，等后面的车带走挡路的乘客。车辆分配到各车道时保留列内发车顺序。第 4 关开始有问号车，第 9 关引入冰冻车，第 19 关开始比较不同的排队方案，逐步增加提前规划的必要性。不同图案的难度会有起伏。
+生成器先模拟整条可行路线。部分车必须留在站内，等后面的车带走挡路的乘客。车辆分配到各车道时保留列内发车顺序。第 4 关开始有问号车，第 9 关引入冰冻车，第 9 关起也会比较不同的排队方案，逐步增加提前规划的必要性。不同图案的难度会有起伏。
 
 | 关卡 | 参考路线最多候客车辆 | 提示次数 | 撤回次数 |
 | --- | --- | --- | --- |
 | 1 | 0 | 6 | 8 |
 | 2–3 | 1 | 4 | 6 |
 | 4–8 | 2 | 3 | 5 |
-| 9–18 | 2 | 3 | 4 |
-| 19–36 | 3 | 2 | 4 |
+| 9–18 | 2，逢 5 的倍数为 3 | 3 | 4 |
+| 19–36 | 3，逢 5 的倍数为 4 | 2 | 4 |
 | 37–72 | 3 | 2 | 3 |
 | 73–150 | 4 | 1 | 3 |
 | 151 起 | 4 | 1 | 2 |
@@ -44,6 +59,8 @@
 直接打开 `index.html`，或者在此目录运行 `python -m http.server 48519 --bind 127.0.0.1`，访问 `http://127.0.0.1:48519/`。
 
 - `node tests/rules.cjs 1000` 检查关卡可解性、车位、人数守恒、救援、道具和提示。
+- `node tests/pressure.cjs 24` 不使用提示或发车顺序，每关模拟 24 局，另对第 10、20、50 关各模拟 96 局。按当前可接人数能否坐满、是否有乘客可接、随机平局依次选车。结果用于版本间比较，不能当作玩家通关率。
+- `node tests/haptics.cjs` 检查能力识别、暂停、节流和开关。在装有 TypeScript 的环境中，`node tests/iphone-host.cjs` 编译检查脚本并用替身验证触感映射。Playwright 环境下 `node tests/feedback.cjs` 和 `node tests/interaction.cjs` 可在独立浏览器核验上车时间、后排、颜色锁和屏幕布局。设置 `BROWSER=webkit` 可选 WebKit。测试替身无法验证真机马达。
 - `node tests/difficulty.cjs` 比较各阶段参考路线的候车量和模拟通关率。每关用八次优先坐满、其次接到部分乘客、再随机打破平局的策略，另跑三次随机发车。两种模拟均不使用道具、提示、撤回或第六个车位。模拟结果仅用于比较难度。
 - 在有 Chrome 和 Playwright 的开发环境里，启动上述本地服务后运行 `node tests/browser.cjs`。也可以传入站点 URL 测试已发布版本。测试截图写在 `output/playwright/`。测试先以正常动画检查后排触控、暂停和并发接客，再以减少动态效果模式走完六关。
 - GitHub Pages 从 `main` 分支根目录发布，无须编译。

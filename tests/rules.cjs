@@ -4,6 +4,10 @@ const G=require('../engine.js');
 function invariant(s) {
   let total=0;
   const counts={};
+  if(s.gate){
+    assert(s.gate.left>=0 && s.gate.left<=s.gate.goal);
+    assert(s.gate.left<=s.grid.filter(c=>c===s.gate.color).length);
+  }
   for(const c of s.grid)if(c){assert(Art.palette[c]);counts[c]=(counts[c]||0)+1;total++}
   const ids=new Set();
   for(const b of [...s.lanes.flat(),...s.dock.filter(Boolean)]){
@@ -31,11 +35,19 @@ for(const level of levels) {
   grids.add(s.grid.join(''));
   const start=G.snapshot(s);
   assert.deepEqual(G.create(level),start);
+  if(level>=10 && (level%5===0||level%12===0))assert(s.gate && s.gate.left>0,'Missing gate at '+level);
   if(level===4)assert(s.lanes.some(lane=>lane[1]?.hidden));
   invariant(s);
   while(s.status==='play'){
     const index=next(s);
-    assert(G.move(s,'dispatch',index),'Plan failed in '+level);
+    const closed=s.gate?.left>0,events=G.move(s,'dispatch',index);
+    assert(events,'Plan failed in '+level);
+    let barrier=closed;
+    for(const e of events){
+      if(e.type==='opened'){assert(barrier);barrier=false}
+      if(barrier && e.type==='load')assert(e.cells.every(i=>i>=s.gate.row*Art.W));
+    }
+    assert.equal(barrier,s.gate?.left>0);
     assert(s.dock.filter(Boolean).length<=G.difficulty(level).pressure);
     invariant(s);
   }
@@ -54,7 +66,7 @@ for(const level of levels) {
   s=G.snapshot(start);
   for(let step=0;step<100 && s.status==='play';step++){
     const bad=s.lanes.map((l,i)=>[l[0],i]).filter(([b])=>b && b.ice<=s.departed)
-      .sort(([a],[b])=>G.reachable(s.grid,a.color).length-G.reachable(s.grid,b.color).length);
+      .sort(([a],[b])=>G.access(s,a.color).length-G.access(s,b.color).length);
     assert(G.move(s,'dispatch',bad[0][1]));
     invariant(s);
   }
@@ -70,6 +82,14 @@ for(const level of levels) {
     assert.equal(G.move(s,'unlock'),null);
     if(s.dock.some(Boolean))assert(G.move(s,'back',s.dock.findIndex(Boolean)));
     invariant(s);
+  }
+  if(start.gate){
+    const eraser=G.snapshot(start);
+    const removed=G.move(eraser,'erase',start.gate.color);
+    assert.equal(eraser.gate.left,0);
+    assert.equal(removed.filter(e=>e.type==='opened').length,1);
+    assert(start.gate.left>0);
+    invariant(eraser);
   }
   s=G.snapshot(start);
   assert(G.move(s,'shuffle'));

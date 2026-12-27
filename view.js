@@ -38,11 +38,13 @@ function bus(b,kind,departed){
   const secret=kind==='next'&&b.hidden, iced=!secret&&b.ice>departed;
   const c=secret?'#917da3':palette[b.color][0];
   const rim=rgb(c,-76), trim=rgb(c,-50), shine=rgb(c,62);
+  const plate=!secret && (b.color==='A'||b.color==='T')
+    ?'<span class="swatch" style="background:'+c+';color:'+(b.color==='A'?'#113d5e':'#fff')+'">'+palette[b.color][1]+'</span>':'';
   return '<div class="bus '+kind+(iced?' frozen':'')+(secret?' mystery':'')+'" data-ice="❄ '+(b.ice-departed)+'" aria-hidden="true">'+
     '<svg viewBox="0 0 72 96" stroke-linejoin="round">'+
     '<g fill="#203053"><rect x="5" y="20" width="62" height="17" rx="4"/><rect x="5" y="63" width="62" height="18" rx="4"/></g>'+
-    '<rect x="9" y="4" width="54" height="90" rx="13" fill="'+trim+'" stroke="#202f50" stroke-width="2.7"/>'+
-    '<rect x="10.5" y="4" width="51" height="84" rx="12" fill="'+c+'"/>'+
+    '<rect x="8" y="4" width="56" height="90" rx="13" fill="'+trim+'" stroke="#202f50" stroke-width="2.7"/>'+
+    '<rect x="9.5" y="4" width="53" height="84" rx="12" fill="'+c+'"/>'+
     '<path d="M15 15Q16 8 23 8H49Q56 8 57 15" fill="none" stroke="'+shine+'" stroke-width="4"/>'+
     '<path d="M15 20Q36 12 57 20L54 33Q36 29 18 33Z" fill="#23416a" stroke="'+rim+'" stroke-width="2"/>'+
     '<path d="M19 21Q36 15 51 20L45 25Q30 23 20 27Z" fill="#82dffc"/>'+
@@ -52,7 +54,7 @@ function bus(b,kind,departed){
     '<path d="M16 12h9M47 12h9" stroke="#fffad9" stroke-width="4.3" stroke-linecap="round"/>'+
     '<path d="M16 85h8m24 0h8" stroke="#ff5958" stroke-width="4" stroke-linecap="round"/>'+
     '<rect x="30" y="85" width="12" height="4" rx="1.5" fill="#fff9bd"/>'+
-    '</svg><b>'+(secret?'?':b.left)+'</b></div>';
+    '</svg><b>'+(secret?'?':b.left)+'</b>'+plate+'</div>';
 }
 
 function spot(el,ref){
@@ -79,14 +81,14 @@ function rider(x,y,w,c,t,dx,dy){
 }
 
 // Route little walkers through the newly open cells back to the station.
-function paths(open,cells){
+function paths(open,cells,minIndex=0){
   const prev=new Int16Array(W*H).fill(-2), queue=[];
   for(const i of cells)open[i]=null;
   for(let i=W*(H-1);i<W*H;i++)if(!open[i]){prev[i]=-1;queue.push(i)}
   for(let j=0;j<queue.length;j++){
     const a=queue[j];
     for(const k of [a-W,a-1,a+1,a+W]){
-      if(k<0||k>=W*H||prev[k]!==-2||open[k]||Math.abs(k%W-a%W)>1)continue;
+      if(k<minIndex||k>=W*H||prev[k]!==-2||open[k]||Math.abs(k%W-a%W)>1)continue;
       prev[k]=a;queue.push(k);
     }
   }
@@ -100,7 +102,34 @@ function busy(i){return !!running && (i===undefined || running.cars.has(i))}
 function freeze(flag,speed){
   if(running){if(speed)running.speed=speed;running.paused=flag;running.last=performance.now()}
 }
+function departures(s) {
+  let leaving=0;
+  if(running)for(const car of running.cars.values())if(car.exit!==Infinity)leaving++;
+  return Math.max(0,s.departed-leaving);
+}
+function updateGate(s){
+  const el=q('gate'),gate=s.gate;
+  if(!gate){el.hidden=true;el.classList.remove('opened');return}
+  let left=gate.left;
+  if(running)for(const p of running.people)if(p.key && p.arrival>running.time)left++;
+  if(!left){
+    el.inert=true;
+    if(el.dataset.level===String(s.level)&&!el.hidden)el.classList.add('opened');
+    else el.hidden=true;
+    return;
+  }
+  if(!el.hidden && el.dataset.level===String(s.level) && el.dataset.left===String(left) &&
+    !el.classList.contains('opened'))return;
+  el.hidden=false;el.inert=false;el.dataset.level=String(s.level);el.dataset.left=String(left);
+  el.classList.remove('opened');
+  el.style.setProperty('--barrier',gate.row/H*100+'%');
+  const [color,label]=palette[gate.color];
+  el.style.setProperty('--cargo',color);
+  q('needed').textContent=label+' × '+left;
+  q('gateInfo').setAttribute('aria-label','颜色锁，接走 '+left+' 名'+label+'色乘客开启');
+}
 function progress(s){
+  updateGate(s);
   const pending=running?running.people.filter(r=>r.arrival>running.time).length:0;
   const value=Game.SIZE-s.remaining-pending, text=value+' / '+Game.SIZE;
   if(q('count').textContent!==text||board.dataset.level!==String(s.level)){
@@ -137,7 +166,11 @@ function trail(way,coords,target,row,cell,index){
   return {p,lengths,length:lengths[lengths.length-1]};
 }
 function animate(before,after,events,from,speed,tone,done,refresh){
-  if(motion.matches || !events.length){finish(false);progress(after);done();return}
+  if(motion.matches || !events.length){
+    finish(false);progress(after);
+    if(events.some(e=>e.type==='load'))Feedback.arrived(events.some(e=>e.type==='out'));
+    done();return;
+  }
   const ref=fx.getBoundingClientRect(), dpr=Math.min(2,window.devicePixelRatio||1);
   const br=board.getBoundingClientRect(),cell=br.width/W;
   const left=br.left-ref.left,top=br.top-ref.top;
@@ -151,9 +184,17 @@ function animate(before,after,events,from,speed,tone,done,refresh){
   }
   const job=running, now=job.time, open=before.grid.slice();
   job.speed=speed;
+  let credits=before.gate?.left||0;
+  let minIndex=credits?before.gate.row*W:0;
   for(const event of events){
     const {index,bus:b}=event;
+    if(event.type==='opened'){
+      minIndex=0;
+      job.gateTime=Math.max(now,...job.people.filter(p=>p.key).map(p=>p.arrival));
+      continue;
+    }
     if(event.type==='erase'){
+      if(event.color===before.gate?.color)credits=0;
       for(const i of event.cells)job.bursts.push({p:coords(i),t:now+Math.random()*280,c:event.color});
       event.cells.forEach(i=>open[i]=null);continue;
     }
@@ -172,8 +213,10 @@ function animate(before,after,events,from,speed,tone,done,refresh){
       car.from=from;car.ready=now+530;car.until=car.ready+60;
     }
     if(event.type==='load'){
-      const ways=paths(open,event.cells);
+      const ways=paths(open,event.cells,minIndex);
       let next=Math.max(car.ready,now+90);
+      if(job.gateTime!=null && event.cells.some(i=>i<after.gate.row*W))
+        next=Math.max(next,job.gateTime+260);
       for(const way of ways){
         const route=trail(way,coords,car.target,top+br.height+cell,cell,index);
         // A follower waits for the rider directly in front to clear the route.
@@ -181,7 +224,9 @@ function animate(before,after,events,from,speed,tone,done,refresh){
         job.freeAt[way[0]]=start+52;next=start+43;
         const travel=Math.max(780,Math.min(3050,route.length/cell*48+160));
         const arrival=Math.max(start+travel,car.until+40);
-        job.people.push({...route,start,arrival,c:b.color,index,step:0});
+        const key=credits>0 && b.color===before.gate.color;
+        if(key)credits--;
+        job.people.push({...route,start,arrival,c:b.color,index,step:0,key});
         car.changes.push(arrival);car.until=arrival;
       }
     }
@@ -235,10 +280,14 @@ function paint(job){
   }
   if(chime)job.tone(930,.09);
   if(changed)job.refresh();
-  let click=false;
+  let click=false,full=false;
   job.people=job.people.filter(r=>{
     const {p,lengths,start,arrival,c}=r;
-    if(time>=arrival){click=true;return false}
+    if(time>=arrival){
+      click=true;
+      if(job.cars.get(r.index)?.exit===arrival+150)full=true;
+      return false
+    }
     if(time<start){
       ctx.drawImage(tile(c),p[0][0]-cell/2,p[0][1]-cell/2,cell+.1,cell+.1);return true;
     }
@@ -251,6 +300,10 @@ function paint(job){
     rider(x,y-bounce,cell*(1+.36*Math.min(1,k*4))*Math.min(1,(1-k)*10),c,time-start,dx,dy);
     return true;
   });
+  // Leave room for the distinct full-bus tap instead of clipping it with a
+  // regular passenger tap on the previous frame, especially at double speed.
+  if(click && (full || !Array.from(job.cars.values()).some(car=>
+    car.exit!==Infinity && car.until>time && car.until-time<68*job.speed))) Feedback.arrived(full);
   if(click && time-(job.lastClick||0)>125){
     job.lastClick=time;job.tone(490+(job.people.length%6)*55,.038);
   }
@@ -263,5 +316,5 @@ function paint(job){
     return true;
   });
 }
-root.View={mosaic,bus,animate,finish,spot,busy,freeze,progress};
+root.View={departures,mosaic,bus,animate,finish,spot,busy,freeze,progress};
 })(globalThis);
