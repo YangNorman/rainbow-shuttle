@@ -71,7 +71,7 @@ fs.mkdirSync(output,{recursive:true});
    const href=await p.locator('.cta').first().getAttribute('href');
    const importUrls=JSON.parse(new URL(href).searchParams.get('urls'));
    assert.deepEqual(importUrls,['https://yangnorman.github.io/rainbow-shuttle/iphone/RainbowShuttle.zip']);
-   assert.equal((await p.locator('a.cta.light').getAttribute('href')),'scripting://run_single/RainbowShuttle');
+   assert.equal((await p.locator('a.cta.light').getAttribute('href')),'scripting://run/RainbowShuttle');
    await p.screenshot({path:output+engine+'-iphone.png',fullPage:true});
    assert.deepEqual(errors,[]);
    console.log(engine,'controls, rear rows, locked area, erase, undo, reload, 8 viewports, host import links passed',base);
