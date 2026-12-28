@@ -166,3 +166,21 @@ header{height:17.1cqw;padding:0 .8cqw 1cqw;display:flex;justify-content:space-be
 #vibeResult{font-size:3cqw;margin-top:1.6cqw}
 #vibeTest:disabled{opacity:.5}
 @media(prefers-reduced-motion:reduce){#gate.opened{display:none}}
+.track,.spaces .space{z-index:1}
+.spaces{position:relative}
+.tow{display:block;position:absolute;left:0;top:0;height:2.2cqw;margin-top:-1.1cqw;transform-origin:0 50%;background:linear-gradient(#fffbb2 9%,#ffce48 36%,#ee952b 74%,#a96127);border:.42cqw solid #483750;border-radius:1cqw;box-shadow:0 .5cqw .3cqw #14264473;pointer-events:none}
+.tow:after{content:"";position:absolute;width:1.6cqw;height:1.6cqw;border-radius:50%;border:.38cqw solid #594024;background:#fff9d5;left:50%;top:50%;transform:translate(-50%,-50%);box-shadow:0 0 0 .33cqw #f8b22c}
+.tow.travel{z-index:7}
+.bus .doors{transform-origin:36px 28px;transform:scaleX(.53);transition:transform .15s ease-out}
+.bus.open .doors{transform:scaleX(1)}
+.bus.frozen b{visibility:hidden}
+.bus.frozen .crystal{z-index:1;position:absolute;pointer-events:none;inset:6% 4% 16%;border-radius:2cqw;overflow:hidden}
+.bus.frozen .crystal:before,.bus.frozen .crystal:after{content:"";display:block;position:absolute;inset:0;background:#e1ffff;clip-path:polygon(0 4%,25% 14%,12% 19%,25% 33%,6% 20%,18% 14%,0 10%,0 0,95% 0,73% 20%,80% 24%,68% 33%,74% 24%,67% 20%,88% 0,0 0)}
+.bus.frozen .crystal:after{display:none;transform:rotate(180deg)}
+.bus.frozen.cracked .crystal:after{display:block}
+.thaw{position:absolute;z-index:10;pointer-events:none;animation:shatter .47s ease-out forwards}
+.thaw i{position:absolute;left:-1.2cqw;top:-2.5cqw;width:2.85cqw;height:4.4cqw;clip-path:polygon(24% 0%,100% 41%,63% 100%,0% 76%);background:linear-gradient(55deg,#bcf4ff 30%,white 35%,#79c6ff);transform:rotate(var(--turn)) translateY(calc(-1 * var(--jump)))}
+@keyframes shatter{0%{transform:scale(.45);opacity:.9}60%{opacity:.9}100%{transform:translateY(2.5cqw) rotate(24deg) scale(1.35);opacity:0}}
+.mood{pointer-events:none;position:absolute;width:6.3cqw;height:6.7cqw;animation:peek 1.45s ease-in-out forwards;filter:drop-shadow(0 .45cqw .3cqw #27387150)}
+@keyframes peek{0%{opacity:0;transform:translate(-50%,0) scale(.3)}16%,75%{opacity:1;transform:translate(-50%,-60%) scale(1)}37%{transform:translate(-50%,-71%) rotate(-11deg)}100%{opacity:0;transform:translate(-50%,-82%) scale(.8)}}
+@media(prefers-reduced-motion:reduce){.thaw,.mood{display:none}}

@@ -8,12 +8,10 @@ function random(){
 }
 
 function choose(s,blind){
-  const pool=s.lanes.map((l,i)=>({i,b:l[0],tie:random()}))
-    .filter(x=>x.b && x.b.ice<=s.departed);
+  const pool=G.choices(s).map(p=>({...p,tie:random()}));
   for(const opt of pool){
-    const {color,left}=opt.b;
-    const n=blind?0:G.access(s,color,left).length;
-    opt.score=n===left?2:n?1:0;
+    const {n,capacity}=G.opportunity(s,opt.vehicles);
+    opt.score=blind?0:n===capacity?2:n?1:0;
   }
   pool.sort((a,b)=>b.score-a.score||b.tie-a.tie);
   return pool[0].i;
@@ -22,7 +20,7 @@ function choose(s,blind){
 const bands=[[1,3],[4,8],[9,18],[19,36],[37,72],[73,150],[151,210]];
 const report=[];
 for(const [a,b] of bands){
-  let peakSum=0, waiting=0, moves=0, greedy=0, blind=0;
+  let peakSum=0, waiting=0, moves=0, taps=0, greedy=0, blind=0;
   const size=b-a+1;
   for(let level=a;level<=b;level++){
     const initial=G.create(level);
@@ -36,7 +34,7 @@ for(const [a,b] of bands){
           const used=s.dock.filter(Boolean).length;
           peak=Math.max(peak,used);
           if(used)waiting++;
-          moves++;
+          taps++;
         }
       }
       if(trial===0 && s.status!=='won')throw Error('Broken route at '+level);
@@ -45,9 +43,10 @@ for(const [a,b] of bands){
         else blind++;
       }
     }
+    moves+=initial.lanes.flat().length;
     peakSum+=peak;
   }
-  report.push({from:a,to:b,avgBuses:(moves/size).toFixed(2),
+  report.push({from:a,to:b,avgBuses:(moves/size).toFixed(2),avgDecisions:(taps/size).toFixed(2),
     avgPeakWaiting:(peakSum/size).toFixed(2),avgTurnsWaiting:(waiting/size).toFixed(2),
     greedyWinPct:(100*greedy/(size*8)).toFixed(2),randomWinPct:(100*blind/(size*3)).toFixed(2)});
 }

@@ -92,16 +92,16 @@ fs.mkdirSync(output,{recursive:true});
  for(let lv=4;lv<80;lv++){
    let s=G.create(lv), route=[];
    while(s.status==='play'){
-     const bad=s.lanes.map((l,i)=>[l[0],i]).filter(([b])=>b && b.ice<=s.departed)
-       .sort(([a],[b])=>G.reachable(s.grid,a.color).length-G.reachable(s.grid,b.color).length);
-     route.push(bad[0][1]); G.move(s,'dispatch',bad[0][1]);
+     const bad=G.choices(s).map(({i,vehicles})=>({i,n:G.opportunity(s,vehicles).n}))
+       .sort((a,b)=>a.n-b.n);
+     route.push(bad[0].i);assert(G.move(s,'dispatch',bad[0].i));
    }
    if(s.status!=='blocked'||route.length>15)continue;
    await page.goto(base+'?level='+lv);
    for(const i of route)await tab(lane(i));
    await visible('[data-do="rescue"]');await shot('blocked');
    await tab('[data-do="rescue"]');
-   assert.equal(await page.locator('.occupied').count(),2);
+   assert((await page.locator('.occupied').count())<=2);
    await shot('rescued');
    console.log('Deadlock and rescue passed',lv,route);break;
  }

@@ -5,9 +5,9 @@ const icon=id=>'<svg aria-hidden="true"><use href="#'+id+'"/></svg>';
 const storeKey='rainbow-shuttle-1';
 const tools={
   erase:['消除','#ffa590','#ff576d','#ad4058','点画面中的乘客，清除该颜色和对应车辆'],
-  shuffle:['刷新','#ffea81','#ffab21','#b9691f','重排待发车队，并解冻所有车辆'],
-  back:['移出','#86f7ce','#19c9ab','#187b7a','点车位里的车，将它送回队尾'],
-  boost:['升级','#d3a9ff','#9860f2','#64419d','点一辆前排车，飞越障碍接满同色乘客']
+  shuffle:['刷新','#ffea81','#ffab21','#b9691f','重排并拆开待发连车，解除冰冻'],
+  back:['移出','#86f7ce','#19c9ab','#187b7a','选择站内车辆，未满的同组车回到队尾'],
+  boost:['升级','#d3a9ff','#9860f2','#64419d','选前排车或连车，越过障碍直接坐满']
 };
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 let s, history=[], mode='', modal='', toastTimer, audio, muted=false, speed=1, wins={}, streak=0, best=0;
@@ -46,21 +46,24 @@ function renderDock(){
   const empty=s.dock.filter((b,i)=>!b&&!View.busy(i)).length;
   $('dock').innerHTML=s.dock.map((b,i)=>{
     if(View.busy(i))return '<button class="space occupied" data-slot="'+i+'" aria-label="正在接客" disabled></button>';
-    const label=b?Art.palette[b.color][1]+'车还差 '+b.left+' 人':'空车位';
+    const label=b?Art.palette[b.color][1]+(b.left?'车还差 '+b.left+' 人':'车已满，等待搭档'):'空车位';
     const style=b?'occupied'+(mode==='back'?' selectable':''):empty===1?'warn':'';
     return '<button class="space '+style+'" data-slot="'+i+'" aria-label="'+label+'" '+(!b?'disabled':'')+'>'+
-      (b?View.bus(b,'',s.departed):'')+'</button>';
+      (b?View.bus(b,'parked',s.moves):'')+'</button>';
   }).join('')+(s.dock.length===5?'<button class="space lock" data-action="unlock" aria-label="免费解锁第六个车位">'+icon('lockIcon')+'解锁</button>':'');
 }
 function guideText(){
   if(mode)return tools[mode][4];
   const empty=s.dock.filter((b,i)=>!b&&!View.busy(i)).length;
+  if(Game.rush(s))return '末班冲刺 · 还剩 '+s.lanes.flat().length+' 辆';
   if(empty===1)return '只剩一个车位，优先发能坐满的车';
+  if(s.dock.some(b=>b?.left===0))return '打勾的车已满，等同组车一起走';
   if(!s.moves){
     if(s.gate?.left)return '先接'+Art.palette[s.gate.color][1]+'色乘客，打开上层的锁';
     if(s.level<3)return '只点前排巴士，接走底部同色乘客';
     if(s.level===4)return '问号车升到前排才会揭晓颜色';
-    if(s.level===9)return '冰冻车要等足够多的巴士离站';
+    if(s.level===6||s.level===7)return '连车都到前排后，点一辆发两辆';
+    if(s.level===8)return '每发一辆车，冰块数字减一';
     return ranks[s.tier]+' · '+s.name;
   }
   return '提示 '+s.hints+' · '+s.name+'　剩 '+s.lanes.flat().length+' 辆';
@@ -73,30 +76,41 @@ function renderGuide(){
   document.querySelector('.guide').classList.toggle('crossing',View.busy());
   $('board').classList.toggle('choose',mode==='erase');
 }
-function renderLanes(advanced){
-  const departed=View.departures(s);
+function renderLanes(advanced=[]){
+  const clock=s.moves;
   $('lanes').innerHTML=s.lanes.map((lane,i)=>{
     if(!lane.length)return '';
-    const b=lane[0], frozen=b.ice>departed;
-    const label=Art.palette[b.color][1]+'色巴士，'+b.left+' 座'+(frozen?'，还需发走 '+(b.ice-departed)+' 辆解冻':'');
-    const cls='lane '+(mode==='boost'?'selectable ':'')+(advanced===i?'arrive':'');
-    const front=View.bus(b,'front',departed);
-    // A direct touch on the actual iPhone switch is optional. It only dispatches
-    // this one visible bus and is never activated by a timer or scripted click.
-    const tactile=Feedback.touchControl && !frozen && !mode && s.status==='play'
-      && s.dock.some((x,j)=>!x&&!View.busy(j));
+    const b=lane[0], frozen=b.ice>clock;
+    const label=Art.palette[b.color][1]+'色巴士，'+(frozen?'还要发 '+(b.ice-clock)+' 辆解冻':b.left+' 座')+
+      (b.mate!=null?'，连车，需一起出发':'');
+    const cls='lane '+(mode==='boost'?'selectable ':'')+(advanced.includes(i)?'arrive':'');
+    const front=View.bus(b,'front',clock);
+    // A direct touch on the iPhone switch dispatches only the selected front
+    // bus (or its ready pair). Invalid or blocked taps cannot trigger a switch.
+    const tactile=Feedback.touchControl&&!mode&&s.status==='play'&&!Game.plan(s,i,holds()).reason;
     const control=tactile
       ? '<span class="'+cls+' tactileLane" data-lane="'+i+'">'+front+
         '<input type="checkbox" switch class="dispatchSwitch" aria-label="发车，'+label+'"></span>'
       : '<button class="'+cls+'" aria-label="'+label+'" data-lane="'+i+'">'+front+'</button>';
-    return '<div class="track">'+control+(lane[1]?View.bus(lane[1],'next',departed):'')+'</div>';
+    return '<div class="track">'+control+(lane[1]?View.bus(lane[1],'next',clock):'')+'</div>';
   }).join('');
-  $('lanes').dataset.departed=departed;
+  View.connections(s);
+}
+function holds(){return s.dock.map((_,i)=>View.busy(i))}
+function describeBlock(plan){
+  if(plan.reason==='behind'){
+    const col=s.lanes.slice(0,plan.other+1).filter(l=>l.length).length;
+    return '连车要一起出发，先挪第 '+col+' 列的 '+plan.ahead+' 辆车';
+  }
+  if(plan.reason==='ice')return '再发 '+plan.wait+' 辆车即可解冻';
+  if(plan.reason==='pairSpace')return '连车需要两个相邻空位';
+  return '车位已满，等一辆车离开';
 }
 function draw(advanced,queued=false){
   $('game').classList.toggle('wide-number',s.level>=1000);
   $('level').textContent=s.level<100000?'第 '+s.level+' 关':String(s.level);
   $('level').style.fontSize=s.level>999999?(Math.min(3.2,33/String(s.level).length))+'cqw':'';
+  View.clearMoods();
   if(!queued)View.progress(s);
   View.mosaic($('board'),s.grid);
   renderGuide();renderDock();soundIcon();
@@ -158,7 +172,7 @@ function pause(){
     '<div class="row">'+action('玩法说明','help',true)+action('速度 ×'+speed,'speed',true)+'</div>'+action(tactileTitle(),'tactile',true));
 }
 function help(){
-  dialog('help','乘车指南','<div class="notes">只能点击每列最前面的巴士。后排仅供预览，问号车升至前排后才揭晓颜色。车顶数字表示还差几人坐满。乘客能沿空格走到底边就会上车，挡路的乘客离开后，会自动继续上车。<br><br>坐满的车自动离站。车位占满且无人能再上车就会堵车。第六个车位每关可免费解锁。<br><br>冰冻车上的雪花数字表示还需离站的车辆数。颜色锁上方的乘客要等指定颜色接够人数才会放行。点锁可查看目标。灯泡提示和撤回次数随难度逐步减少。<br><br>'+
+  dialog('help','乘车指南','<div class="notes">只能点击每列最前面的巴士。后排仅供预览，问号车升至前排后才揭晓颜色。车顶数字表示还差几人坐满。乘客能沿空格走到底边就会上车，挡路的乘客离开后，会自动继续上车。<br><br>坐满的车自动离站。车位占满且无人能再上车，或前排无车能出发时会堵车。第六个车位每关可免费解锁。同色车会轮流接新一批乘客。<br><br><b>连车</b>要同时到达前排，点任意一辆可一起出发。需要两个相邻车位，两辆都坐满才一起离开。打勾表示这辆车已经坐满。<br><br><b>冰冻车</b>的数字每发一辆车减一，连车减二。归零后显示座位数。最后几辆车进入冲刺，仍需手动点车。颜色锁上方的乘客要等指定颜色接够人数才会放行。点锁可查看目标。灯泡提示和撤回次数随难度逐步减少。<br><br>'+
     Object.values(tools).map(t=>'<b>'+t[0]+'</b>　'+t[4]+'。').join('<br>')+'</div>'+action('知道了','close'));
 }
 function levels(page=Math.floor((s.level-1)/pageSize)){
@@ -195,22 +209,26 @@ function win(){
 }
 function loss(){
   tone(270,.16);tone(175,.2,.12);
-  const iced=s.lanes.every(l=>!l.length||l[0].ice>s.departed);
-  const canExpand=!iced&&s.dock.length===5;
-  const n=Math.min(3,s.dock.filter(Boolean).length);
-  const canShuffle=iced&&s.dock.some(b=>!b)&&s.uses.shuffle&&s.lanes.flat().length>=2;
-  const detail=iced?'前排已全部冻结，暂时没有巴士能离站。':'还有 '+s.remaining+' 名乘客，暂时没人能上车。';
-  const rescue=iced?'免费救援 · 解冻前排':'免费救援 · 移出'+n+'辆车';
-  dialog('blocked',iced?'车队冻结':'车位满了','<p>'+detail+'<br>已接走的乘客会保留在原车里。</p>'+
+  const why=Game.obstacle(s);
+  const canExpand=s.dock.length===5&&!Game.obstacle({...s,dock:[...s.dock,null]});
+  const canShuffle=s.dock.some(b=>!b)&&s.uses.shuffle&&s.lanes.flat().length>=2;
+  const n=Math.min(3,s.dock.filter(b=>b?.left).length);
+  const rescue=why==='full'?'移出 '+n+' 辆车':why==='ice'?'解冻前排':'拆开连车';
+  const [title,detail]=({
+    ice:['车队冻结','前排全部冻结，暂时没有巴士能发车。'],
+    behind:['连车被挡住了','搭档还没到前排，暂时没有车能一起出发。'],
+    pairSpace:['连车需要两个相邻空位','没有相邻车位，剩下的连车无法进站。'],
+    full:['车位满了','还有 '+s.remaining+' 名乘客，暂时没人能上车。']
+  })[why]||['暂时堵车了','请调整车队后继续。'];
+  dialog('blocked',title,'<p>'+detail+'<br>已接走的乘客会保留在原车里。</p>'+
     (canExpand?action('免费解锁第六车位','unlock'):'')+
     (canShuffle?action('使用刷新 · 重排并解冻','shuffle'):'')+
-    (s.uses.rescue?action(rescue,'rescue',canExpand||canShuffle):'')+
+    (s.uses.rescue?action('免费救援 · '+rescue,'rescue',canExpand||canShuffle):'')+
     '<div class="row">'+(history.length&&s.undo?action('撤回一步','undo',true):'')+action('重新开始','restart',true)+'</div>'+action('选择关卡','levels',true),false);
 }
 function refreshTraffic(){
   renderDock();renderGuide();
-  const departed=View.departures(s);
-  if(Number($('lanes').dataset.departed)!==departed || Feedback.touchControl)renderLanes();
+  if(Feedback.touchControl)renderLanes();else View.connections(s);
 }
 function settleUI(){
   refreshTraffic();if(s.status==='won')win();else if(s.status==='blocked')loss();
@@ -227,21 +245,30 @@ function undo(){
   dismiss();mode='';s=history.pop();s.undo=undo-1;s.hints=hints;tone(390);draw();save();
 }
 function execute(op,index){
-  const slot=s.dock.findIndex((b,i)=>!b&&!View.busy(i));
-  if((op==='dispatch'||op==='boost')&&slot<0){toast('车位已满，等一辆车离开');return}
-  if(View.busy()&&op!=='dispatch'&&op!=='boost'&&op!=='unlock'){toast('等乘客坐好后再用道具');return}
-  const before=Game.snapshot(s);
-  const from=(op==='dispatch'||op==='boost')?View.spot(document.querySelector('[data-lane="'+index+'"] .front'),$('fx').getBoundingClientRect()):null;
-  const events=Game.move(s,op,index,slot);
+  const sending=op==='dispatch'||op==='boost';
+  const group=sending?Game.plan(s,index,holds(),op==='boost'):null;
+  if(group?.reason){toast(describeBlock(group));return}
+  if(View.busy()&&!sending&&op!=='unlock'){toast('等乘客坐好后再用道具');return}
+  const before=Game.snapshot(s),from={};
+  if(group){
+    const parent=$('fx').getBoundingClientRect();
+    for(const lane of group.lanes){
+      const el=document.querySelector('[data-lane="'+lane+'"] .front');
+      from[lane]=View.spot(el,parent);
+    }
+  }
+  const events=Game.move(s,op,index,group?.slot);
   if(!events){toast('现在无法使用，试试别的车吧');return}
   history.push(before);if(history.length>50)history.shift();
-  mode='';dismiss();tone(410);draw(from?index:undefined,events.length>0);
+  mode='';dismiss();tone(410);draw(group?.lanes,events.length>0);
   if(s.status!=='won')save();
   if(op==='unlock')toast('新车位已解锁');
-  if(op==='shuffle')toast('车队已刷新，冰冻已解除');
+  if(op==='shuffle')toast('车队已刷新，冰冻和排队连车已解除');
   if(op==='rescue')toast('救援成功，可以继续发车');
+  if(sending&&!Game.rush(before)&&Game.rush(s))toast('末班冲刺 · 继续点车');
   if(!events.length&&View.busy()){refreshTraffic();return}
   View.animate(before,s,events,from,speed,tone,settleUI,refreshTraffic);
+  if(sending)View.thaw(before,s);
 }
 function tip(){
   if(mode){mode='';draw();return}
@@ -251,10 +278,10 @@ function tip(){
   if(!el||el.classList.contains('hinted')||View.busy())return;
   s.hints--;renderGuide();save();
   document.querySelectorAll('.hinted').forEach(n=>n.classList.remove('hinted'));
-  el.classList.add('hinted');
-  const b=s.lanes[idx][0];
-  const n=Game.access(s,b.color,b.left).length;
-  toast(n?'这辆车现在能接 '+n+' 人':'先移开这辆车，留意剩余车位');
+  const p=Game.plan(s,idx);if(p.reason)return;
+  for(const i of p.lanes)document.querySelector('[data-lane="'+i+'"] .front').classList.add('hinted');
+  const {n}=Game.opportunity(s,p.vehicles);
+  toast(p.lanes.length===2?'一起发这两辆，留好两个相邻车位':n?'这辆车现在能接 '+n+' 人':'先移开这辆车，留意剩余车位');
 }
 function power(key){
   if(View.busy()){toast('等乘客坐好后再用道具');return}
@@ -268,8 +295,6 @@ function power(key){
 function dispatch(i){
   const b=s.lanes[i]?.[0];if(!b)return;
   if(mode && mode!=='boost'){toast(tools[mode][4]);return}
-  const departed=View.departures(s);
-  if(mode!=='boost' && b.ice>departed){toast('再开走 '+(b.ice-departed)+' 辆车即可解冻');return}
   execute(mode==='boost'?'boost':'dispatch',i);
 }
 $('lanes').addEventListener('change',e=>{
@@ -277,9 +302,20 @@ $('lanes').addEventListener('change',e=>{
   const index=Number(e.target.closest('.lane').dataset.lane);
   dispatch(index);
 });
+// A direct click target prevents mobile touch adjustment from handing a
+// bottom-row tap to the adjacent hint or undo button.
+$('board').addEventListener('click',e=>{
+  if(modal||s.status!=='play')return;
+  if(mode!=='erase'){toast('点最前排的巴士发车');return}
+  const r=$('board').getBoundingClientRect();
+  const x=Math.floor((e.clientX-r.left)/r.width*Art.W),y=Math.floor((e.clientY-r.top)/r.height*Art.H);
+  if(x<0||y<0||x>=Art.W||y>=Art.H)return;
+  const c=s.grid[x+y*Art.W];
+  if(c)execute('erase',c);else toast('点一下还在画面里的乘客');
+});
 $('game').addEventListener('click',e=>{
   const button=e.target.closest('button');
-  if(!button&&e.target!==$('board')&&e.target!==$('shade'))return;
+  if(!button&&e.target!==$('shade'))return;
   const data=button?.dataset||{};
   if(View.busy()&&s.status!=='play'&&!modal){return}
   if(modal){
@@ -319,13 +355,7 @@ $('game').addEventListener('click',e=>{
   else if(data.slot!==undefined){
     const b=s.dock[+data.slot];
     if(mode==='back')execute('back',+data.slot);
-    else if(b)toast(Art.palette[b.color][1]+'车再接 '+b.left+' 人就能出发');
-  }else if(e.target===$('board')){
-    if(mode!=='erase'){toast('点最前排的巴士发车');return}
-    const r=$('board').getBoundingClientRect();
-    const cell=Math.floor((e.clientX-r.left)/r.width*Art.W)+Math.floor((e.clientY-r.top)/r.height*Art.H)*Art.W;
-    const c=s.grid[cell];
-    if(c)execute('erase',c);else toast('点一下还在画面里的乘客');
+    else if(b)toast(!b.left?'这辆已满，等搭档一起走':Art.palette[b.color][1]+'车还差 '+b.left+' 人'+(b.mate!=null?'，连车一起走':''));
   }
 });
 function settlePrevious(){restoring=true;settleUI();restoring=false}
@@ -347,7 +377,15 @@ document.addEventListener('visibilitychange',()=>{
   const paused=document.hidden||!!modal;
   Feedback.pause(paused);View.freeze(paused,speed);
 });
-window.addEventListener('resize',()=>{if(!modal)View.finish()});
+window.addEventListener('resize',()=>{if(!modal)View.finish();View.connections(s)});
+let moodTimer;
+function scheduleMood(){
+  clearTimeout(moodTimer);
+  moodTimer=setTimeout(()=>{
+    if(!document.hidden&&!modal&&!mode&&!View.busy()&&s.status==='play')View.mood(s);
+    scheduleMood();
+  },6200+Math.random()*3600);
+}
 window.addEventListener('pagehide',()=>{Feedback.stop();View.finish();save()});
 let stored;
 try{stored=JSON.parse(localStorage.getItem(storeKey))}catch{}
@@ -359,9 +397,13 @@ if(direct>0 && Number.isSafeInteger(direct) && stored?.s?.level!==direct){
   start(direct);
 }else if(stored?.s?.grid?.length===Game.SIZE && stored.s.uses.rescue!==undefined){
   s=stored.s;history=stored.history||[];
-  for(const state of [s,...history])if(state.hints===undefined)Object.assign(state,Game.difficulty(state.level));
+  for(const state of [s,...history]){
+    if(state.hints===undefined)Object.assign(state,Game.difficulty(state.level));
+    Game.restore(state);
+  }
   draw();settlePrevious();
 }else start(1);
 if(direct && window.history.replaceState)try{window.history.replaceState({},'',location.pathname)}catch{}
+if(!reduced.matches)scheduleMood();
 if(location.hash==='#haptics' && s.status==='play')tactileSettings();
 })();

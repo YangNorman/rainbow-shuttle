@@ -12,9 +12,18 @@ function invariant(s) {
   const ids=new Set();
   for(const b of [...s.lanes.flat(),...s.dock.filter(Boolean)]){
     assert(!ids.has(b.id)); ids.add(b.id);
-    assert(b.left>0 && b.left<=b.cap);
-    counts[b.color]-=b.left;
+    assert(b.left>=0 && b.left<=b.cap);
+    if(b.left===0)assert(b.mate!=null&&s.dock.includes(b));
+    if(b.mate!=null){
+      const at=s.dock.indexOf(b);
+      const pool=at<0?s.lanes.flat():s.dock;
+      const other=pool.findIndex(x=>x?.id===b.mate);
+      assert(other>=0&&pool[other].mate===b.id);
+      if(at>=0)assert(Math.abs(at-other)===1 && (b.left||pool[other].left));
+    }
+    counts[b.color]=(counts[b.color]||0)-b.left;
   }
+  if(s.remaining)assert.equal(s.status==='play',G.choices(s).length>0);
   assert.equal(total,s.remaining);
   assert(Object.values(counts).every(v=>v===0));
 }
@@ -37,6 +46,9 @@ for(const level of levels) {
   assert.deepEqual(G.create(level),start);
   if(level>=10 && (level%5===0||level%12===0))assert(s.gate && s.gate.left>0,'Missing gate at '+level);
   if(level===4)assert(s.lanes.some(lane=>lane[1]?.hidden));
+  if([6,7,10,20,50].includes(level))assert(s.lanes.flat().some(b=>b.mate!=null),'No pair at '+level);
+  if(level===8)assert(s.lanes.some(l=>l[1]?.ice===5),'Missing ice lesson');
+  if([10,20,50].includes(level))assert(s.lanes.some(l=>l[1]?.ice>0&&l[1].ice===l[2]?.ice),'Missing double ice');
   invariant(s);
   while(s.status==='play'){
     const index=next(s);
@@ -65,9 +77,8 @@ for(const level of levels) {
   if(s.status==='won')assisted++;
   s=G.snapshot(start);
   for(let step=0;step<100 && s.status==='play';step++){
-    const bad=s.lanes.map((l,i)=>[l[0],i]).filter(([b])=>b && b.ice<=s.departed)
-      .sort(([a],[b])=>G.access(s,a.color).length-G.access(s,b.color).length);
-    assert(G.move(s,'dispatch',bad[0][1]));
+    const bad=G.choices(s).map(({i,vehicles})=>({i,n:G.opportunity(s,vehicles).n})).sort((a,b)=>a.n-b.n);
+    assert(G.move(s,'dispatch',bad[0].i));
     invariant(s);
   }
   if(s.status==='blocked'){

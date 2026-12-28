@@ -52,9 +52,18 @@ fs.mkdirSync(output,{recursive:true});
      await shot('level-'+level);
      await tap('#gateInfo');assert.match(await p.locator('#toast').innerText(),/放行/);
      const frame=await p.locator('#board').boundingBox();
-     const point=level===10?[3,20]:level===20?[3,15]:[3,17];
-     await tap('[data-power=erase]');
-     await p.touchscreen.tap(frame.x+(point[0]+.5)*frame.width/34,frame.y+(point[1]+.5)*frame.height/28);
+     const erase=async(x,y)=>{
+       await tap('[data-power=erase]');
+       await p.touchscreen.tap(frame.x+(x+.5)*frame.width/34,frame.y+(y+.5)*frame.height/28);
+     };
+     if(level===50){
+       // The green seaweed must not satisfy the teal gate.
+       await erase(6,26);
+       assert.equal(await checkpoint(),label);
+       assert.equal(await p.locator('#gate.opened').count(),0);
+       await tap('#undo');
+     }
+     await erase(...(level===10?[3,20]:level===20?[3,15]:[14,27]));
      assert.equal(await p.locator('#gate.opened').count(),1,'Gate failed to open on matching erase: '+level);
      assert.notEqual(await count(),'0 / 952');
      await tap('#undo');assert.equal(await checkpoint(),label);

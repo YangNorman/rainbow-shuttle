@@ -7,16 +7,15 @@ function trial(start,seed){
   function next(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296}
   while(s.status==='play'){
     const eligible=[];
-    for(const [i,queue] of s.lanes.entries()){
-      const b=queue[0];if(!b||b.ice>s.departed)continue;
-      const reach=Game.access?Game.access(s,b.color,b.left):Game.reachable(s.grid,b.color,b.left);
-      const value=reach.length===b.left?2:reach.length?1:0;
+    for(const {i,vehicles} of Game.choices(s)){
+      const {n,capacity}=Game.opportunity(s,vehicles);
+      const value=n===capacity?2:n?1:0;
       eligible.push({index:i,score:value+next()});
     }
     const best=eligible.sort((a,b)=>b.score-a.score)[0];
     if(!best||!Game.move(s,'dispatch',best.index))throw Error('No move at '+s.level);
     const waiting=s.dock.filter(Boolean);
-    peak=Math.max(peak,Math.min(waiting.length,4));
+    peak=Math.max(peak,waiting.length);
     if(waiting.length===4)oneLeft++;
     for(const b of waiting)peakWait=Math.max(peakWait,s.moves-b.arrived);
     turns++;
