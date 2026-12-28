@@ -17,15 +17,15 @@ const ranks=['初识车站','见习司机','街区穿梭','进阶路线','繁忙
 function save(){
   try{localStorage.setItem(storeKey,JSON.stringify({s,history:history.slice(-8),muted,speed,wins,streak,best}))}catch{}
 }
-function tone(freq,duration=.08,delay=0){
+function tone(freq,duration=.08,delay=0,impact=false){
   if(muted)return;
   try{
     audio??=new (window.AudioContext||window.webkitAudioContext)();
     if(audio.state==='suspended')audio.resume();
     const a=audio.createOscillator(),vol=audio.createGain(), now=audio.currentTime+delay;
-    a.type='sine';a.frequency.setValueAtTime(freq,now);
-    a.frequency.exponentialRampToValueAtTime(freq*1.14,now+duration);
-    vol.gain.setValueAtTime(.0001,now);vol.gain.exponentialRampToValueAtTime(.07,now+.012);
+    a.type=impact?'triangle':'sine';a.frequency.setValueAtTime(freq,now);
+    a.frequency.exponentialRampToValueAtTime(freq*(impact ? .43 : 1.14),now+duration);
+    vol.gain.setValueAtTime(.0001,now);vol.gain.exponentialRampToValueAtTime(impact ? .095 : .07,now+(impact ? .003 : .012));
     vol.gain.exponentialRampToValueAtTime(.0001,now+duration);
     a.connect(vol);vol.connect(audio.destination);a.start(now);a.stop(now+duration+.02);
   }catch{}
@@ -120,6 +120,7 @@ function draw(advanced,queued=false){
     '<span class="disc">'+icon(key+'Icon')+'<strong>'+(s.uses[key]||'✓')+'</strong></span><span>'+name+'</span></button>').join('');
 }
 function dismiss(){
+  if(modal==='tactile')cancelProbe();
   View.freeze(false,speed);Feedback.pause(false);
   document.querySelector('.machine').inert=false;
   modal='';$('shade').hidden=true;$('toast').className='';$('dialog').innerHTML='';
@@ -128,6 +129,7 @@ function action(label,command,alt=false){
   return '<button class="action '+(alt?'alt':'')+'" data-do="'+command+'">'+label+'</button>';
 }
 function dialog(type,title,content,closable=true){
+  if(modal==='tactile')cancelProbe();
   document.querySelector('.machine').inert=true;
   View.freeze(true);Feedback.pause(true);modal=type;$('shade').hidden=false;
   $('dialog').innerHTML='<h2 id="dialogTitle">'+title+'</h2>'+content+(closable?'<button class="close" data-do="close" aria-label="关闭">×</button>':'');
@@ -136,27 +138,56 @@ function dialog(type,title,content,closable=true){
 }
 function tactileTitle(){
   if(Feedback.kind==='none')return '手机触感';
-  return (Feedback.kind==='touch'?'发车触感':'上车触感')+' · '+(Feedback.enabled?'开':'关');
+  return (Feedback.kind==='touch'?'发车与上车触感':'上车触感')+' · '+(Feedback.enabled?'开':'关');
+}
+let probeTimer;
+function probeHelp(){
+  if(Feedback.kind!=='touch')return '';
+  return Feedback.enabled?'点一次就好，两次反馈相隔 1.3 秒。':'打开触感后可以试一试。';
+}
+function cancelProbe(){
+  clearTimeout(probeTimer);
+  const test=$('vibeTest');
+  if(test)test.disabled=!Feedback.enabled;
+  if($('vibeResult'))$('vibeResult').textContent=probeHelp();
 }
 function tactileSettings(){
-  const native=Feedback.kind==='native',mobile=Feedback.kind==='vibrate';
+  const native=Feedback.kind==='native',mobile=Feedback.kind==='vibrate',touch=Feedback.kind==='touch';
   const text=native?'已连接 iPhone 触感版。乘客抵达车门时轻触，坐满时再重一点。':
     mobile?'乘客上车时轻震，坐满时稍重。密集到达会合并。能否感受到震动取决于手机和浏览器。':
-    Feedback.kind==='touch'?'点巴士时，部分 iPhone 会轻震。想让手机在乘客上车时震动，请用下方的触感版。':
+    touch?'点巴士发车时轻震。乘客上车时也会尝试轻震，部分 iPhone 只允许手指点按时震动。':
     '此浏览器没有可用的上车震动接口。仍可使用声音和车身动画。';
-  const toggle=Feedback.kind==='none'?'':'<label class="vibe-setting">'+
-    (Feedback.allowArrival?'乘客上车时震动':'点巴士时轻触')+
+  const toggle=!Feedback.allowArrival?'':'<label class="vibe-setting">'+
+    (touch?'发车与上车触感':'乘客上车时震动')+
     '<input type="checkbox" switch id="vibeEnabled" '+(Feedback.enabled?'checked':'')+'></label>';
-  const test=Feedback.allowArrival?'<button class="action" id="vibeTest" data-do="pulse">试震一下</button><div id="vibeResult" role="status"></div>':'';
-  const more=native?'':'<a class="action alt" href="https://yangnorman.github.io/rainbow-shuttle/iphone/" target="_blank" rel="noopener noreferrer">iPhone 触感版 ↗</a>';
-  dialog('tactile','手机触感','<p>'+text+'</p>'+toggle+test+more+action('返回暂停菜单','pause',true));
+  const test=!Feedback.allowArrival?'':(touch?
+    '<span class="action trial">试一下发车和上车<input type="checkbox" switch id="vibeTest" aria-label="试一下发车和上车"></span>':
+    '<button class="action" id="vibeTest" data-do="pulse">试震一下</button>')+
+    '<div id="vibeResult" role="status">'+probeHelp()+'</div>';
+  const back=s.status==='play'?action('返回暂停菜单','pause',true):action('返回结算','close',true);
+  dialog('tactile','手机触感','<p>'+text+'</p>'+toggle+test+back);
   if($('vibeEnabled'))$('vibeEnabled').onchange=e=>{
-    Feedback.set(e.target.checked);
-    if($('vibeTest'))$('vibeTest').disabled=!Feedback.enabled;
-    if($('vibeResult'))$('vibeResult').textContent='';
+    Feedback.set(e.target.checked);cancelProbe();
     renderLanes();
   };
-  if($('vibeTest'))$('vibeTest').disabled=!Feedback.enabled;
+  if($('vibeTest')){
+    $('vibeTest').disabled=!Feedback.enabled;
+    if(touch)$('vibeTest').onchange=compareTaps;
+  }
+}
+// The first tick is the user's direct tap, just as when a bus leaves its lane.
+// Keep the delayed sample silent and away from gameplay and saved progress.
+function compareTaps(){
+  const el=$('vibeResult'),test=$('vibeTest');
+  if(!Feedback.enabled||document.hidden||!test)return;
+  test.disabled=true;
+  el.textContent='① 发车　等一秒，试试上车触感';
+  probeTimer=setTimeout(()=>{
+    if(!test.isConnected||document.hidden||!Feedback.enabled)return;
+    Feedback.test();
+    test.disabled=false;
+    el.textContent='② 上车　如果只在第一下震动，当前环境仅支持点车轻震。';
+  },1300);
 }
 async function testPulse(){
   const el=$('vibeResult');
@@ -260,7 +291,9 @@ function execute(op,index){
   const events=Game.move(s,op,index,group?.slot);
   if(!events){toast('现在无法使用，试试别的车吧');return}
   history.push(before);if(history.length>50)history.shift();
-  mode='';dismiss();tone(410);draw(group?.lanes,events.length>0);
+  mode='';dismiss();
+  if(op==='dispatch'&&Feedback.touchControl)tone(530,.066,0,true);else tone(410);
+  draw(group?.lanes,events.length>0);
   if(s.status!=='won')save();
   if(op==='unlock')toast('新车位已解锁');
   if(op==='shuffle')toast('车队已刷新，冰冻和排队连车已解除');
@@ -374,6 +407,7 @@ window.addEventListener('keydown',e=>{
   }
 });
 document.addEventListener('visibilitychange',()=>{
+  if(document.hidden&&modal==='tactile')cancelProbe();
   const paused=document.hidden||!!modal;
   Feedback.pause(paused);View.freeze(paused,speed);
 });
@@ -386,7 +420,7 @@ function scheduleMood(){
     scheduleMood();
   },6200+Math.random()*3600);
 }
-window.addEventListener('pagehide',()=>{Feedback.stop();View.finish();save()});
+window.addEventListener('pagehide',()=>{cancelProbe();Feedback.stop();View.finish();save()});
 let stored;
 try{stored=JSON.parse(localStorage.getItem(storeKey))}catch{}
 if(stored){
@@ -403,7 +437,16 @@ if(direct>0 && Number.isSafeInteger(direct) && stored?.s?.level!==direct){
   }
   draw();settlePrevious();
 }else start(1);
-if(direct && window.history.replaceState)try{window.history.replaceState({},'',location.pathname)}catch{}
+// A shared touch-test link should work with an in-progress game or a result
+// screen. Remove only the launch command so refresh returns to the same game.
+function showTouchTest(){
+  if(location.hash!=='#haptics')return;
+  if(s.status!=='play'&&View.busy())View.finish();
+  tactileSettings();
+  try{window.history.replaceState({},'',location.pathname+location.search)}catch{}
+}
 if(!reduced.matches)scheduleMood();
-if(location.hash==='#haptics' && s.status==='play')tactileSettings();
+showTouchTest();
+window.addEventListener('hashchange',showTouchTest);
+if(direct && window.history.replaceState)try{window.history.replaceState({},'',location.pathname)}catch{}
 })();

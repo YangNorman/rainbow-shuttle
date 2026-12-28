@@ -1,5 +1,5 @@
-/* The only automatic tactile events are actual arrivals. A host may acknowledge
-   delivery but hardware and the user's system preferences still have the last word. */
+/* One request per group of arrivals. Only the browser/host knows if the
+   motor actually fired. A DOM change is never treated as confirmation. */
 (function(root){
   'use strict';
   function feedback(env) {
@@ -10,9 +10,8 @@
     const tap=iphone&&'switch' in env.document.createElement('input');
     const kind=typeof bridge?.postMessage==='function'?'native':
       touch&&typeof nav.vibrate==='function'?'vibrate':tap?'touch':'none';
-    const allowArrival=kind==='native'||kind==='vibrate';
     const setting='rainbow-haptics-v1';
-    let enabled=true,last=-Infinity,active=true;
+    let enabled=true,last=-Infinity,active=true,seatSwitch=null;
     try{enabled=env.localStorage.getItem(setting)!=='off'}catch{}
     function set(value) {
       enabled=Boolean(value);
@@ -27,14 +26,38 @@
       active=!value;
       if(value)stop();
     }
+    function iphoneSeat(event){
+      // A Mini Program host may expose this API. Ordinary WeChat web pages
+      // usually do not. No SDK, account, permission prompt or host required.
+      if(typeof env.wx?.vibrateShort==='function'){
+        try{
+          const sent=env.wx.vibrateShort({type:event==='full'?'medium':'light'});
+          if(sent?.catch)sent.catch(()=>{});
+          if(sent!==false)return true;
+        }catch{}
+      }
+      // The same native control as the front row, but completely separate
+      // from dispatch and settings. WebKit decides if an automatic change can
+      // produce feedback. Recent iOS versions require a real, direct touch.
+      if(!env.document.body || nav.userActivation?.hasBeenActive===false)return false;
+      if(!seatSwitch){
+        const input=env.document.createElement('input');
+        input.type='checkbox';input.setAttribute('switch','');
+        input.tabIndex=-1;input.setAttribute('aria-hidden','true');
+        input.className='seatSwitch';
+        env.document.body.appendChild(input);
+        seatSwitch=input;
+      }
+      seatSwitch.click();
+      return false; // WebKit has no acknowledgement of a physical tap.
+    }
     function fire(event){
       const test=event==='test';
-      if(!enabled||!allowArrival||env.document.hidden||(!active&&!test))return false;
+      if(!enabled||kind==='none'||env.document.hidden||(!active&&!test))return false;
       if(!['seat','full','test'].includes(event))return false;
       const now=env.performance.now();
-      // In a rush several riders may arrive on the same frame. Merge nearby
-      // pulses and give the last rider a slightly stronger accent.
-      if(!test && now-last<(event==='full'?52:85))return false;
+      // Merge a dense stream, reserving a separate accent for the last rider.
+      if(!test && now-last<(event==='full'?52:kind==='touch'?115:85))return false;
       last=now;
       try{
         if(kind==='native'){
@@ -42,11 +65,12 @@
           if(ack && typeof ack.then==='function')return Promise.resolve(ack).then(ok=>ok!==false,()=>false);
           return true;
         }
+        if(kind==='touch')return iphoneSeat(event);
         return nav.vibrate(event==='seat'?10:18)!==false;
       }catch{return false}
     }
     return {
-      kind,iphone,allowArrival,pause,stop,set,
+      kind,iphone,allowArrival:kind!=='none',pause,stop,set,
       get enabled(){return enabled},
       get touchControl(){return kind==='touch'&&enabled},
       arrived(full){return fire(full?'full':'seat')},

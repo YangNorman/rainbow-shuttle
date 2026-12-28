@@ -3,7 +3,7 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_PACKAGE||'playwright');
 const assert=require('node:assert/strict'),fs=require('node:fs');
 const engine=process.env.BROWSER||'chrome';
 const url=process.argv[2]||'http://127.0.0.1:48519/';
-const folder='output/playwright/boarding4/';
+const folder='output/playwright/boarding5/';
 fs.mkdirSync(folder,{recursive:true});
 (async()=>{
  const b=await (engine==='webkit'?webkit:chromium).launch(engine==='webkit'?{}:{channel:'chrome'});
@@ -21,6 +21,14 @@ fs.mkdirSync(folder,{recursive:true});
    const number=async()=>parseInt(await get('#count').innerText(),10);
    await go(6);assert.equal(await get('#lanes .tow').count(),1);
    const front=()=>get('#lanes').innerText();
+   // Level 6 has teal and sky blue together. Keep their accessible names,
+   // leaving the seat count as the only text painted on each front bus.
+   for(const name of ['青绿','天蓝']){
+     const lane=get('.lane[aria-label^="'+name+'"]');
+     assert.equal(await lane.count(),1);
+     assert.match(await lane.innerText(),/^\d+$/);
+   }
+   await shot('no-labels');
    const original=await front();
    await fire(4);assert.match(await get('#toast').innerText(),/第 5 列的 1 辆/);
    assert.equal(await front(),original);assert.equal(await number(),0);
@@ -29,6 +37,7 @@ fs.mkdirSync(folder,{recursive:true});
    const ready=await front(),passengers=await number();
    await fire(4);await get('.tow.travel').waitFor({state:'attached'});
    assert.equal(await get('.ghost').count(),2);
+   assert.equal(await get('.swatch').count(),0);
    await shot('in');
    await page.waitForTimeout(400);await get('#pause').tap();
    const paused=await number();await page.waitForTimeout(260);assert.equal(await number(),paused);

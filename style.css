@@ -151,15 +151,17 @@ header{height:17.1cqw;padding:0 .8cqw 1cqw;display:flex;justify-content:space-be
 #board.choose+#gate{visibility:hidden}
 .bus b{font-size:5.35cqw}
 .bus.next b{font-size:4.9cqw}
-.bus .swatch{position:absolute;left:50%;bottom:11%;transform:translateX(-50%);width:61%;border-radius:1.2cqw;font-size:2.12cqw;line-height:1.16;text-align:center;letter-spacing:.02cqw;border:.26cqw solid #223355;white-space:nowrap}
-.bus.next .swatch,.space .swatch,.ghost .swatch{display:none}
 .bus.frozen:after{content:attr(data-ice);inset:5% 3% 15%;background:linear-gradient(132deg,#f6ffffe8,#368bef 48%,#65baf8 86%,#d5ffff);border:.45cqw solid #e8ffff;font-size:3.75cqw;text-shadow:0 .35cqw #215696;letter-spacing:-.2cqw}
-.bus.frozen .swatch{display:none}
 .bus.next{opacity:.96}
 .tactileLane{position:relative;display:grid;place-items:center;touch-action:manipulation}
-.dispatchSwitch{position:absolute;margin:0;inset:0;height:100%;width:100%;opacity:.001;cursor:pointer;touch-action:manipulation}
+.tactileLane:active .front{scale:.94;filter:brightness(.95)}
+.dispatchSwitch,.trial input{position:absolute;margin:0;inset:0;height:100%;width:100%;opacity:.001;cursor:pointer;touch-action:manipulation}
 .tactileLane:focus-within{outline:.8cqw solid #fff660;border-radius:2cqw}
-.dialog a.action{display:flex;align-items:center;justify-content:center;text-decoration:none}
+.seatSwitch{position:fixed;top:0;left:0;margin:0;pointer-events:none;opacity:0}
+.dialog .trial{position:relative;display:flex;align-items:center;justify-content:center}
+.trial:has(input:disabled){opacity:.56}
+.trial:focus-within{outline:.65cqw solid #ffca56;outline-offset:.75cqw}
+.trial+#vibeResult{min-height:3.2em;font-size:3.35cqw;line-height:1.5;display:grid;place-items:center;color:#35517b}
 .vibe-setting{display:flex;align-items:center;justify-content:space-between;padding:2.8cqw 3.5cqw;border:.46cqw solid #9ebddd;border-radius:3.5cqw;background:#eaf7ff;margin:2.3cqw 0 3.2cqw;cursor:pointer}
 #vibeEnabled:not([switch]){width:5.3cqw;height:5.3cqw}
 #vibeEnabled{accent-color:#157ece;min-height:5cqw;min-width:5cqw}

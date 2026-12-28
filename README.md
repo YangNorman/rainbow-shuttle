@@ -1,6 +1,6 @@
 # 彩虹巴士 · Rainbow Shuttle
 
-[直接游玩](https://yangnorman.github.io/rainbow-shuttle/) · [iPhone 上车触感](https://yangnorman.github.io/rainbow-shuttle/iphone/) · [跳到彩虹第 114 关](https://yangnorman.github.io/rainbow-shuttle/?level=114)
+[直接游玩](https://yangnorman.github.io/rainbow-shuttle/) · [在手机上试触感](https://yangnorman.github.io/rainbow-shuttle/#haptics) · [跳到彩虹第 114 关](https://yangnorman.github.io/rainbow-shuttle/?level=114)
 
 一个手机和电脑都能玩的像素接客小游戏。猫咪站长、巴士、背景和乘客图案由本项目的 SVG、像素阵列和 Canvas 绘制。没有登录、广告或第三方运行时依赖。
 
@@ -19,16 +19,20 @@
 
 ### 颜色锁
 
-网页版从[第 10 关](https://yangnorman.github.io/rainbow-shuttle/?level=10)起增加原创颜色锁，逢 5 或 12 的倍数关卡出现。接够锁牌上指定颜色的人数，上面的乘客才会下来。锁牌数字按实际到车门的人数倒数。点击锁牌可看当前目标。天蓝和青绿巴士有文字色标。
+网页版从[第 10 关](https://yangnorman.github.io/rainbow-shuttle/?level=10)起增加原创颜色锁，逢 5 或 12 的倍数关卡出现。接够锁牌上指定颜色的人数，上面的乘客才会下来。锁牌数字按实际到车门的人数倒数。点击锁牌可看当前目标。
 
 ### 乘客上车触感
 
 在暂停菜单开关触感。支持 [Vibration API](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/vibrate) 的触屏设备会在乘客到达车门时尝试轻震，满座稍重。密集上车时自动合并。声音和触感可以分别关闭。设备和系统设置会影响实际效果。
 
-iPhone Safari [没有通用振动接口](https://caniuse.com/vibration)。部分版本可在[直接操作系统开关](https://webkit.org/blog/15865/webkit-features-in-safari-18-0/)时提供发车轻触。需要随乘客上车震动时，使用可选的 [iPhone 触感版](https://yangnorman.github.io/rainbow-shuttle/iphone/)，由 Scripting 打开同一游戏页并调用原生轻触。两个运行环境的存档彼此独立。
+在 iPhone 微信里可以直接打开原网址。能使用[系统开关触感](https://webkit.org/blog/15865/webkit-features-in-safari-18-0/)的设备，点前排可发的车时会尝试轻震。乘客到车门时单独请求轻触，密集上车会合并。开启声音时还有短促的落座声。手动点按的力度由系统控制。
 
-- [脚本源码](iphone/host/index.tsx)只允许原游戏入口和三种固定事件，不读取账户或剪贴板信息。网页与宿主通过 [WebViewController](https://scriptingapp.github.io/zh/guide/Device%20Capabilities/WebViewController) 传递消息。
-- 执行 `python iphone/package.py` 可从两份源码生成并校验导入包。手机上可用暂停菜单里的「试震一下」检查实际效果。
+- 在「暂停 → 发车与上车触感」里点「试一下发车和上车」。先直接点按，1.3 秒后自动模拟一次上车。测试全程静音，不发车、不消耗道具。
+- iOS Safari [没有通用振动接口](https://caniuse.com/vibration)，新版 [WebKit 要求真实的用户操作](https://github.com/WebKit/WebKit/commit/fc1ef83)。如果只感到第一次，当前浏览器无法自动轻震。网页无法从开关状态确认马达是否响应。仅当运行环境实际提供 `wx.vibrateShort` 时才调用它，普通微信链接不依赖小程序接口。
+- 可选的 [iPhone 原生触感版](https://yangnorman.github.io/rainbow-shuttle/iphone/)通过 Scripting 打开同一游戏页。它与微信内的网页各自存档。
+
+  - [脚本源码](iphone/host/index.tsx)只允许原游戏入口和三种固定事件，不读取账户或剪贴板信息。网页与宿主通过 [WebViewController](https://scriptingapp.github.io/zh/guide/Device%20Capabilities/WebViewController) 传递消息。
+  - 执行 `python iphone/package.py` 可从两份源码生成并校验导入包。手机上可用暂停菜单里的「试震一下」检查实际效果。
 
 ### 每关道具
 

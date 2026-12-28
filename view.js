@@ -38,8 +38,6 @@ function bus(b,kind,clock){
   const secret=kind==='next'&&b.hidden, iced=!secret&&b.ice>clock;
   const c=secret?'#917da3':palette[b.color][0];
   const rim=rgb(c,-76), trim=rgb(c,-50), shine=rgb(c,62);
-  const plate=!secret && (b.color==='A'||b.color==='T')
-    ?'<span class="swatch" style="background:'+c+';color:'+(b.color==='A'?'#113d5e':'#fff')+'">'+palette[b.color][1]+'</span>':'';
   const boarding=kind==='parked'&&b.left>0;
   const cracked=iced&&b.ice-clock<=2?' cracked':'';
   return '<div class="bus '+kind+(iced?' frozen':'')+(secret?' mystery':'')+(boarding?' open':'')+cracked+
@@ -58,7 +56,7 @@ function bus(b,kind,clock){
     '<path d="M16 12h9M47 12h9" stroke="#fffad9" stroke-width="4.3" stroke-linecap="round"/>'+
     '<path d="M16 85h8m24 0h8" stroke="#ff5958" stroke-width="4" stroke-linecap="round"/>'+
     '<rect x="30" y="85" width="12" height="4" rx="1.5" fill="#fff9bd"/>'+
-    '</svg><b>'+(secret?'?':b.left||'✓')+'</b>'+plate+
+    '</svg><b>'+(secret?'?':b.left||'✓')+'</b>'+
     (iced?'<i class="crystal"></i>':'')+'</div>';
 }
 
@@ -367,7 +365,20 @@ function paint(job){
       el.style.opacity=String(Math.min(1,5*(1-k)));size=1-k*.21;
     }
     const seated=changes.filter(a=>a<=time).length;
-    if(seated && time-changes[seated-1]<60)size*=1.04;
+    if(seated){
+      const age=time-changes[seated-1];
+      if(Feedback.touchControl){
+        // The suspension dips on a boarding beat. Keep the number legible
+        // through a continuous stream and kick a little harder at full load.
+        if(seated!==car.seated && (car.beat==null||time-car.beat>=115||seated===car.initial))car.beat=time;
+        car.seated=seated;
+        const k=(time-car.beat)/105;
+        if(k<1){
+          const kick=(seated===car.initial?1.4:1)*Math.sin(2*Math.PI*k)*(1-k);
+          y+=scale*.74*kick;size*=1-.051*kick;
+        }
+      }else if(age<60)size*=1.04;
+    }
     car.x=target.x+x;car.y=target.y+y;
     car.body.classList.toggle('open',time>=car.ready&&car.initial>seated);
     const label=String(car.initial-seated||'✓');
@@ -414,8 +425,10 @@ function paint(job){
   // regular passenger tap on the previous frame, especially at double speed.
   if(click && (full || !Array.from(job.cars.values()).some(car=>
     car.lastSeat>time && car.lastSeat-time<68*rate(job)))) Feedback.arrived(full);
-  if(click && time-(job.lastClick||0)>125){
-    job.lastClick=time;job.tone(490+(job.people.length%6)*55,.038);
+  if(click && (time-(job.lastClick||0)>125 || (full&&Feedback.touchControl))){
+    job.lastClick=time;
+    if(Feedback.touchControl)job.tone(full?430:620,full ? .075 : .042,0,true);
+    else job.tone(490+(job.people.length%6)*55,.038);
   }
   job.tickets=job.tickets.filter(({p,t})=>{
     const k=(time-t)/520;
