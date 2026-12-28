@@ -301,7 +301,10 @@ function animate(before,after,events,from,speed,tone,done,refresh){
       // All simultaneous riders vacate the corridor for both buses.
       if(event.batch)for(const i of event.batch)open[i]=null;
       const ways=paths(open,event.cells,minIndex);
-      let next=Math.max(car.ready,now+90);
+      // For players who felt the short sample only, passengers can start
+      // walking while their vehicle approaches. Never board before it parks.
+      const early=Feedback.early && car.from && car.start===now;
+      let next=early?now+35:Math.max(car.ready,now+90);
       if(job.gateTime!=null && event.cells.some(i=>i<after.gate.row*W))
         next=Math.max(next,job.gateTime+260);
       for(const [j,way] of ways.entries()){
@@ -309,7 +312,9 @@ function animate(before,after,events,from,speed,tone,done,refresh){
         // A follower waits for the rider directly in front to clear the route.
         const start=Math.max(next,...way.map(i=>job.freeAt[i]));
         job.freeAt[way[0]]=start+52;next=start+43;
-        const travel=Math.max(780,Math.min(3050,route.length/cell*48+160));
+        const travel=early&&j<3
+          ?Math.max(655,Math.min(3050,route.length/cell*30+145))
+          :Math.max(780,Math.min(3050,route.length/cell*48+160));
         const arrival=Math.max(start+travel,car.until+40);
         const key=credits>0 && b.color===before.gate.color;
         if(key)credits--;
@@ -333,11 +338,31 @@ function animate(before,after,events,from,speed,tone,done,refresh){
   // Put reserved cells back visually until their individual departure times.
   paint(job);
 }
+// An optional press can wait at the first occupied door. The animation
+// clock stops just short of that arrival, without blocking the UI thread.
+function waitAtDoor(ready){
+  const job=running;
+  if(!job?.people.length)return false;
+  const arrival=Math.min(...job.people.map(p=>p.arrival));
+  job.door={arrival,ready,waiting:false};
+  return true;
+}
+function releaseDoor(){
+  const job=running;
+  if(!job?.door)return;
+  if(job.door.waiting)job.time=job.door.arrival;
+  job.door=null;
+}
 function rate(job){return job.speed===1&&job.sprint?1.35:job.speed}
 function frame(now){
   const job=running;if(!job)return;
   if(!job.paused){
     job.time+=Math.max(0,Math.min(70,now-job.last))*rate(job);
+    const door=job.door;
+    if(door && job.time>=door.arrival-60){
+      job.time=door.arrival-60;
+      if(!door.waiting){door.waiting=true;door.ready()}
+    }
     paint(job);
     progress(job.s);
     if(!job.cars.size&&!job.bursts.length&&!job.tickets.length&&!job.people.length){finish();return}
@@ -451,5 +476,5 @@ function paint(job){
     return true;
   });
 }
-root.View={connections,thaw,mood,clearMoods,mosaic,bus,animate,finish,spot,busy,freeze,progress};
+root.View={waitAtDoor,releaseDoor,connections,thaw,mood,clearMoods,mosaic,bus,animate,finish,spot,busy,freeze,progress};
 })(globalThis);

@@ -2,7 +2,7 @@
 
 [直接游玩](https://yangnorman.github.io/rainbow-shuttle/) · [在手机上试触感](https://yangnorman.github.io/rainbow-shuttle/#haptics) · [跳到彩虹第 114 关](https://yangnorman.github.io/rainbow-shuttle/?level=114)
 
-一个手机和电脑都能玩的像素接客小游戏。猫咪站长、巴士、背景和乘客图案由本项目的 SVG、像素阵列和 Canvas 绘制。没有登录、广告或第三方运行时依赖。
+一个手机和电脑都能玩的像素接客小游戏。猫咪站长、巴士、背景和乘客图案由本项目的 SVG、像素阵列和 Canvas 绘制。无需登录，没有广告。触感测试所用的开源库随游戏一起提供。
 
 ## 怎么玩
 
@@ -25,10 +25,13 @@
 
 在暂停菜单开关触感。支持 [Vibration API](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/vibrate) 的触屏设备会在乘客到达车门时尝试轻震，满座稍重。密集上车时自动合并。声音和触感可以分别关闭。设备和系统设置会影响实际效果。
 
-在 iPhone 微信里可以直接打开原网址。能使用[系统开关触感](https://webkit.org/blog/15865/webkit-features-in-safari-18-0/)的设备，点前排可发的车时会尝试轻震。乘客到车门时单独请求轻触，密集上车会合并。开启声音时还有短促的落座声。手动点按的力度由系统控制。
+iPhone 微信内可直接打开原网址。默认使用「轻点发车」，依靠 [WebKit 系统开关](https://webkit.org/blog/15865/webkit-features-in-safari-18-0/)提供点按反馈，力度由系统决定。乘客落座时会有短音和局部回弹。可以在暂停菜单打开触感设置，也能直接[进入网页测试](https://yangnorman.github.io/rainbow-shuttle/?v=6#haptics)。
 
-- 在「暂停 → 发车与上车触感」里点「试一下发车和上车」。先直接点按，1.3 秒后自动模拟一次上车。测试全程静音，不发车、不消耗道具。
-- iOS Safari [没有通用振动接口](https://caniuse.com/vibration)，新版 [WebKit 要求真实的用户操作](https://github.com/WebKit/WebKit/commit/fc1ef83)。如果只感到第一次，当前浏览器无法自动轻震。网页无法从开关状态确认马达是否响应。仅当运行环境实际提供 `wx.vibrateShort` 时才调用它，普通微信链接不依赖小程序接口。
+- 「测试自动上车轻震」使用普通按钮，全程静音。松手约 0.7 秒和 1.5 秒时，页面会依次亮起两个标记并尝试轻震。只按手感选择结果。选项保存在当前浏览器中，测试不会改变游戏存档。
+- 仅 ① 震时，前排乘客会在巴士进站途中开始走。发车后 960 毫秒内首位乘客抵达时尝试一次轻震。路径太长或乘客被挡住时，仍按实际走到车门的时间上车。② 有震时保留普通步速，在上车时分批尝试轻震。两种模式都不会提前扣座位。
+- 都没震时，保留真实点按的轻触。也可以选「按住再松手」。等上一批动画结束，按住前排巴士发车，首位乘客走到门口时会出现「松手上车」。此时抬手，系统的松手反馈有机会和上车同时发生。只需松手一次，其他乘客会自动继续。轻点仍可立即发车。减少动态效果时没有等待动作。
+- iOS Safari [没有通用振动接口](https://caniuse.com/vibration)，较新的 [WebKit 要求真实用户操作](https://github.com/WebKit/WebKit/commit/fc1ef83)。网页无法判断马达是否真的响应。[微信普通网页的 JS-SDK](https://developers.weixin.qq.com/doc/service/guide/h5/jssdk.html) 未提供 [小游戏的振动接口](https://developers.weixin.qq.com/minigame/dev/api/device/vibrate/wx.vibrateShort.html)。只有运行环境实际暴露 `wx.vibrateShort` 时才会调用它。
+- 可选的网页测试使用 [WebHaptics 0.0.6](https://www.npmjs.com/package/web-haptics/v/0.0.6)，遵循 [MIT 许可](vendor/web-haptics/LICENSE)。两个浏览器模块仅将 .mjs 扩展名和对应导入路径改为 .js，以兼容静态服务器。没有开启音频调试，不向外部服务器提交测试结果。
 - 可选的 [iPhone 原生触感版](https://yangnorman.github.io/rainbow-shuttle/iphone/)通过 Scripting 打开同一游戏页。它与微信内的网页各自存档。
 
   - [脚本源码](iphone/host/index.tsx)只允许原游戏入口和三种固定事件，不读取账户或剪贴板信息。网页与宿主通过 [WebViewController](https://scriptingapp.github.io/zh/guide/Device%20Capabilities/WebViewController) 传递消息。
@@ -67,12 +70,13 @@
 
 ## 运行和验证
 
-直接打开 `index.html`，或者在此目录运行 `python -m http.server 48519 --bind 127.0.0.1`，访问 `http://127.0.0.1:48519/`。
+本地调试使用 HTTP，以便浏览器加载可选触感模块。在此目录运行 `python -m http.server 48519 --bind 127.0.0.1`，访问 `http://127.0.0.1:48519/`。
 
 - `node tests/rules.cjs 5000` 检查关卡可解性、车位、人数守恒、救援、道具和提示。另含三个高关号。
 - `node tests/coupling.cjs` 检查连车、同色分流、解冻及旧存档转换。`node tests/calibrate.cjs` 用独立的随机样本筛选可供试玩的候选开局，只输出统计和关卡种子。
 - `node tests/pressure.cjs 24` 不使用提示或发车顺序，前 210 关每关模拟 24 局，另对第 10、20、50 关各模拟 96 局。按当前可接人数能否坐满、是否有乘客可接、随机平局依次选车。结果用于版本间比较，不能当作玩家通关率。
 - `node tests/haptics.cjs` 检查能力识别、暂停、节流和开关。在装有 TypeScript 的环境中，`node tests/iphone-host.cjs` 编译检查脚本并用替身验证触感映射。Playwright 环境下 `node tests/feedback.cjs`、`node tests/boarding.cjs` 和 `node tests/interaction.cjs` 可在独立浏览器核验上车时间、连车、冰块、后排、颜色锁和屏幕布局。设置 `BROWSER=webkit` 可选 WebKit。测试替身无法验证真机马达。
+- `node tests/iphone-web.cjs` 在 Chrome 触摸环境或 WebKit 指针环境中测试长按等候、松手、提前结束、单次发车、试震选择与刷新保留。可以加站点 URL。测试只记录浏览器事件。
 - `node tests/difficulty.cjs` 比较各阶段参考路线的候车量和模拟通关率。每关用八次优先坐满、其次接到部分乘客、再随机打破平局的策略，另跑三次随机发车。两种模拟均不使用道具、提示、撤回或第六个车位。模拟结果仅用于比较难度。
 - 在有 Chrome 和 Playwright 的开发环境里，启动上述本地服务后运行 `node tests/browser.cjs`。也可以传入站点 URL 测试已发布版本。测试截图写在 `output/playwright/`。测试先以正常动画检查后排触控、暂停和并发接客，再以减少动态效果模式按程序给出的参考走法检查前六关。它只做功能检查，不用于评估难度。
 - GitHub Pages 从 `main` 分支根目录发布，无须编译。

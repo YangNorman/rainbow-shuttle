@@ -4,7 +4,7 @@ const {chromium,webkit} = require(process.env.PLAYWRIGHT_PACKAGE||'playwright');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const url = process.argv[2] || 'http://127.0.0.1:48519/';
-const out = 'output/playwright/feedback5';
+const out = 'output/playwright/feedback6';
 const ios = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.5 Mobile/15E148 Safari/604.1';
 const wechat = ios.replace(/Version.*$/, 'Mobile/15E148 MicroMessenger/8.0.69 NetType/WIFI Language/zh_CN');
 fs.mkdirSync(out,{recursive:true});
@@ -18,12 +18,13 @@ async function installMock(page,mode) {
       return true;
     }
     window.calls=[];window.departures=[];
-    if(mode==='touch'){
+    if(mode==='wx')window.wx={vibrateShort:({type})=>record(type)};
+    if(mode==='touch'||mode==='wx'){
       // Distinguish trusted taps from automatic switch changes. Neither lets
       // a desktop browser verify whether iOS actually produced a vibration.
       document.addEventListener('click',e=>{
         if(e.target.matches('.dispatchSwitch'))window.departures.push(e.isTrusted);
-        if(e.target.matches('.seatSwitch'))record(e.isTrusted?'tap':'switch');
+        if(e.target.matches('input[switch]:not(.dispatchSwitch):not(#vibeEnabled)'))record('request');
       },true);
     }
     if(mode==='native'){
@@ -31,8 +32,8 @@ async function installMock(page,mode) {
       Object.defineProperty(window,'webkit',{value:{messageHandlers:bridge},configurable:true});
     }else{
       Object.defineProperty(navigator,'vibrate',{value:mode==='vibrate'?record:undefined,configurable:true});
-      if(mode==='touch' && !('switch' in HTMLInputElement.prototype)){
-        Object.defineProperty(HTMLInputElement.prototype,'switch',{value:true,configurable:true});
+      if((mode==='touch'||mode==='wx') && !('switch' in HTMLInputElement.prototype)){
+        Object.defineProperty(HTMLInputElement.prototype,'switch',{value:true,writable:true,configurable:true});
       }
     }
   },mode);
@@ -40,7 +41,7 @@ async function installMock(page,mode) {
 
 async function run(browser,mode,engine){
   const context=await browser.newContext({viewport:{width:390,height:844},deviceScaleFactor:1,
-    isMobile:true,hasTouch:true,userAgent:mode==='vibrate'?'Mozilla/5.0 (Linux; Android 15) Chrome/140 Mobile':mode==='touch'?wechat:ios});
+    isMobile:true,hasTouch:true,userAgent:mode==='vibrate'?'Mozilla/5.0 (Linux; Android 15) Chrome/140 Mobile':mode==='touch'||mode==='wx'?wechat:ios});
   try{
     const page=await context.newPage();
     const errors=[];
@@ -54,7 +55,8 @@ async function run(browser,mode,engine){
     const tap=selector=>page.locator(selector).tap();
     if(mode==='touch'){
       assert.equal(new URL(page.url()).hash,'');
-      assert.equal(await page.locator('.trial').count(),1);
+      assert.equal(await page.locator('#touchOptions').count(),1);
+      assert.equal(await page.locator('[data-choice=tap]').getAttribute('aria-pressed'),'true');
       await shot('entry');
       await tap('.close');
     }
@@ -84,46 +86,46 @@ async function run(browser,mode,engine){
     if(mode==='touch'){
       assert.deepEqual(await page.evaluate(()=>window.departures),[true]);
       assert.equal(await page.locator('.dispatchSwitch').count(),4);
-      assert.equal(await page.locator('.seatSwitch').count(),1);
-      assert(signals.length>=2&&signals.length<34);
-      assert(signals.every(e=>e.data==='switch'&&e.count>0&&e.count<=34));
-      assert(signals[0].t-start>1100);
+      assert.equal(signals.length,0);
     }else{
       assert(signals.length>3&&signals.length<34);
       assert(signals[0].t-start>1100);
       assert(signals.every(e=>e.count>0&&e.count<=34));
       assert.equal(signals.at(-1).count,34);
-      assert.equal(signals.at(-1).data,mode==='native'?'full':18);
+      assert.equal(signals.at(-1).data,mode==='native'?'full':mode==='wx'?'medium':18);
     }
     await tap('#pause');await tap('[data-do=tactile]');await shot('settings');
     assert((await page.locator('.dialog').innerText()).includes(mode==='touch'?'点巴士':'上车'));
     if(mode==='touch'){
       assert.equal(await page.locator('.dialog a').count(),0);
       const before=await page.evaluate(()=>localStorage.getItem('rainbow-shuttle-1'));
+      await page.waitForFunction(()=>document.querySelector('#vibeTest')&&!document.querySelector('#vibeTest').disabled);
       const t=await page.evaluate(()=>performance.now());
       await tap('#vibeTest');
-      await page.waitForTimeout(240);
-      assert.match(await page.locator('#vibeResult').innerText(),/发车/);
-      assert.equal((await calls()).length,signals.length);
-      await page.waitForFunction(()=>document.querySelector('#vibeResult').textContent.includes('②'));
-      assert.equal((await calls()).length,signals.length+1);
-      assert((await calls()).at(-1).t-t>=1250);
+      await page.waitForTimeout(180);
+      assert.equal((await calls()).length,0);
+      await page.locator('#answers').waitFor();
+      const pulses=await calls();
+      assert.equal(pulses.length,2);
+      assert(pulses[0].t-t>=660&&pulses[1].t-t>=1460);
+      assert(pulses[1].t-pulses[0].t>600);
       assert.equal(await page.evaluate(()=>localStorage.getItem('rainbow-shuttle-1')),before);
       await shot('trial');
-      await tap('#vibeTest');await tap('[data-do=pause]');
-      await page.waitForTimeout(1420);
-      assert.equal((await calls()).length,signals.length+1);
-      await tap('[data-do=tactile]');
+      await tap('[data-choice=none]');
+      await tap('#vibeTest');await tap('.close');
+      await page.waitForTimeout(1600);
+      assert.equal((await calls()).length,2);
+      await tap('#pause');await tap('[data-do=tactile]');
     }else{
       await tap('#vibeTest');await page.waitForTimeout(150);
-      assert.equal((await calls()).at(-1).data,mode==='native'?'test':18);
+      assert.equal((await calls()).at(-1).data,mode==='native'?'test':mode==='wx'?'light':18);
     }
     if(mode==='touch')await tap('#vibeTest');
     await tap('#vibeEnabled');
     if(mode==='touch'){
       assert(await page.locator('#vibeTest').isDisabled());
-      await page.waitForTimeout(1420);
-      assert.equal((await calls()).length,signals.length+1);
+      await page.waitForTimeout(1660);
+      assert.equal((await calls()).length,2);
     }
     await tap('.close');
     await page.reload({waitUntil:'load'});
@@ -150,6 +152,6 @@ async function run(browser,mode,engine){
   const engine=process.env.BROWSER||'chrome';
   const browser=await (engine==='webkit'?webkit:chromium).launch(engine==='webkit'?{}:{channel:'chrome'});
   try {
-    for(const mode of ['native','touch','vibrate'])await run(browser,mode,engine);
+    for(const mode of ['touch','native','vibrate','wx'])await run(browser,mode,engine);
   } finally { await browser.close() }
 })().catch(e=>{console.error(e);process.exitCode=1});

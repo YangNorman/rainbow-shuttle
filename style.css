@@ -155,13 +155,23 @@ header{height:17.1cqw;padding:0 .8cqw 1cqw;display:flex;justify-content:space-be
 .bus.next{opacity:.96}
 .tactileLane{position:relative;display:grid;place-items:center;touch-action:manipulation}
 .tactileLane:active .front{scale:.94;filter:brightness(.95)}
-.dispatchSwitch,.trial input{position:absolute;margin:0;inset:0;height:100%;width:100%;opacity:.001;cursor:pointer;touch-action:manipulation}
+.dispatchSwitch{position:absolute;margin:0;inset:0;height:100%;width:100%;opacity:.001;cursor:pointer;touch-action:manipulation}
 .tactileLane:focus-within{outline:.8cqw solid #fff660;border-radius:2cqw}
-.seatSwitch{position:fixed;top:0;left:0;margin:0;pointer-events:none;opacity:0}
-.dialog .trial{position:relative;display:flex;align-items:center;justify-content:center}
-.trial:has(input:disabled){opacity:.56}
-.trial:focus-within{outline:.65cqw solid #ffca56;outline-offset:.75cqw}
-.trial+#vibeResult{min-height:3.2em;font-size:3.35cqw;line-height:1.5;display:grid;place-items:center;color:#35517b}
+.dispatchSwitch{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+#touchOptions .pick,#answers:not([hidden]),#samples{display:flex;gap:2cqw;align-items:stretch}
+#touchOptions .pick button,#answers button{flex:1;font-size:3.7cqw;color:#37547b;background:#e5effd;min-height:10.4cqw;border:.48cqw solid #91afcc;box-shadow:0 .6cqw #92aed6;border-radius:3cqw}
+#touchOptions button[aria-pressed=true]{background:#d1f8e4;color:#126d56;border-color:#269977;box-shadow:0 .6cqw #217d67}
+#touchOptions .pick button:disabled,#answers button:disabled{opacity:.45}
+#touchOptions #choiceNote{font-size:3.5cqw;line-height:1.52;text-align:left;margin:3cqw .8cqw;min-height:3.04em}
+#samples{border-top:.4cqw solid #d8dfed;padding-top:3.2cqw}
+#samples span{flex:1;line-height:8.5cqw;font-size:3.8cqw;border-radius:2.5cqw;background:#e2ecf7;color:#496786}
+#samples[data-step="1"] span:first-child,#samples[data-step="2"] span:last-child{background:#ffe37c;color:#674019;box-shadow:inset 0 0 0 .48cqw #ebaf24,0 0 2cqw #ffe382}
+#answers:not([hidden]){margin:2cqw 0 3.4cqw}
+#touchOptions #vibeResult{font-size:3.25cqw;line-height:1.5;color:#395882;margin-top:2.7cqw}
+#lanes.holding .leaving .front,#lanes.holding .tow{opacity:0}
+#lanes.holding .leaving{border-radius:2.4cqw;box-shadow:inset 0 0 0 .48cqw #bbf3ff;background:#1937623b}
+#toast.grip,#toast.release{top:44%;font-size:3.9cqw}
+#toast.release{color:#12472e;background:#c0ffd2;border:.6cqw solid #198f5e}
 .vibe-setting{display:flex;align-items:center;justify-content:space-between;padding:2.8cqw 3.5cqw;border:.46cqw solid #9ebddd;border-radius:3.5cqw;background:#eaf7ff;margin:2.3cqw 0 3.2cqw;cursor:pointer}
 #vibeEnabled:not([switch]){width:5.3cqw;height:5.3cqw}
 #vibeEnabled{accent-color:#157ece;min-height:5cqw;min-width:5cqw}
@@ -186,3 +196,16 @@ header{height:17.1cqw;padding:0 .8cqw 1cqw;display:flex;justify-content:space-be
 .mood{pointer-events:none;position:absolute;width:6.3cqw;height:6.7cqw;animation:peek 1.45s ease-in-out forwards;filter:drop-shadow(0 .45cqw .3cqw #27387150)}
 @keyframes peek{0%{opacity:0;transform:translate(-50%,0) scale(.3)}16%,75%{opacity:1;transform:translate(-50%,-60%) scale(1)}37%{transform:translate(-50%,-71%) rotate(-11deg)}100%{opacity:0;transform:translate(-50%,-82%) scale(.8)}}
 @media(prefers-reduced-motion:reduce){.thaw,.mood{display:none}}
+@media(max-height:550px) and (orientation:landscape){
+  .dialog:has(#touchOptions){width:min(178cqw,92vw);display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto auto auto minmax(15cqw,auto) auto;gap:2.3cqw 5cqw;align-items:center;padding:4.4cqw 5cqw 5cqw}
+  .dialog:has(#touchOptions) h2{grid-area:1/1/2/3;margin:0}
+  .dialog:has(#touchOptions) .vibe-setting{grid-area:2/1;margin:0;padding:1.7cqw 3cqw}
+  #touchOptions{display:contents}
+  #touchOptions .pick{grid-area:3/1}
+  #touchOptions #choiceNote{grid-area:4/1;margin:0;min-height:0}
+  #touchOptions+.action{grid-area:5/1;margin:0}
+  #samples{grid-area:2/2;padding:0;border:0}
+  #vibeTest[data-do=sample]{grid-area:3/2;margin:0}
+  #touchOptions #vibeResult{grid-area:4/2;margin:0}
+  #answers:not([hidden]){grid-area:5/2;margin:0}
+}

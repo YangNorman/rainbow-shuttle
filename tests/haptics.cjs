@@ -53,42 +53,41 @@ async function main(){
     assert.equal(await host.test(),false);
   }
   {
-    const {env,advance}=context(),clicks=[],hostCalls=[];
+    const {env,advance}=context(),hostCalls=[];
     env.navigator.userAgent='iPhone MicroMessenger';
     delete env.navigator.vibrate;
-    env.navigator.userActivation={hasBeenActive:true};
-    env.document.body={appendChild(input){assert.equal(input.type,'checkbox');assert.equal(input.tabIndex,-1);assert.equal(input.className,'seatSwitch')}};
-    env.document.createElement=()=>({switch:true,setAttribute(){},click(){clicks.push('attempt')}});
+    env.document.body={appendChild(){throw Error('Unexpected synthetic control')}};
     const device=create(env);
-    assert(device.touchControl);
-    assert.equal(device.arrived(false),false); // a DOM change is not a motor acknowledgement
-    advance(42);device.arrived(false);
-    advance(42);device.arrived(true);
-    assert.equal(clicks.length,2);
-    advance(200);device.pause(true);device.arrived(false);
-    assert.equal(clicks.length,2);
-    device.test();assert.equal(clicks.length,3);
-    device.pause(false);advance(200);
-    env.navigator.userActivation.hasBeenActive=false;
-    device.arrived(false);assert.equal(clicks.length,3);
-    // Only a host that explicitly provides the API can confirm receipt.
+    assert.equal(device.kind,'touch');assert(device.touchControl);
+    assert.equal(device.choice,'tap');
+    assert.equal(device.arrived(false),false);
+    device.choose('hold');assert(device.hold);assert(!device.early);
+    device.dispatched();advance(700);assert(!device.arrived(false));
+    device.choose('unknown');assert.equal(create(env).choice,'hold');
+    device.set(false);assert(!device.hold);assert(!device.touchControl);
+    device.set(true);assert(device.hold);
+    // A host may supply vibration after the page has loaded.
     env.wx={vibrateShort:({type})=>hostCalls.push(type)};
+    assert.equal(device.kind,'wx');assert(!device.hold);
     advance(200);device.arrived(false);advance(110);device.arrived(true);
     assert.deepEqual(hostCalls,['light','medium']);
-    assert.equal(clicks.length,3);
+    device.pause(true);advance(180);device.arrived(false);
+    assert.equal(hostCalls.length,2);device.pause(false);
     device.set(false);advance(300);device.test();device.arrived(true);
     assert.equal(hostCalls.length,2);
     device.set(true);env.document.hidden=true;device.test();device.arrived(false);
     assert.equal(hostCalls.length,2);
-    env.document.hidden=false;env.navigator.userActivation.hasBeenActive=true;
+    env.document.hidden=false;
     env.wx.vibrateShort=()=>{throw Error('unavailable')};
-    device.arrived(false);assert.equal(clicks.length,4);
+    assert(!device.arrived(false));
+    env.wx.vibrateShort=()=>Promise.reject(Error('denied'));assert.equal(await device.test(),false);
+    delete env.wx;assert.equal(device.kind,'touch');assert(device.hold);
   }
   {
     const {env,calls}=context();env.navigator.maxTouchPoints=0;
     const desktop=create(env);assert.equal(desktop.kind,'none');
     assert.equal(desktop.test(),false);assert.equal(calls.length,0);
   }
-  console.log('Haptics unit tests passed: native / vibrate / switch / host / none, cooldown, mute preference, pause and hidden.');
+  console.log('Haptics unit tests passed: native / vibrate / tap / hold / host / none, cooldown, mute preference, pause and hidden.');
 }
 main().catch(err=>{console.error(err);process.exitCode=1});

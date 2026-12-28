@@ -11,7 +11,7 @@ const tools={
 };
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 let s, history=[], mode='', modal='', toastTimer, audio, muted=false, speed=1, wins={}, streak=0, best=0;
-let restoring=false;
+let restoring=false,grip=null;
 const pageSize=12;
 const ranks=['初识车站','见习司机','街区穿梭','进阶路线','繁忙干线','换乘高手','调度专家','王牌站长'];
 function save(){
@@ -53,6 +53,10 @@ function renderDock(){
   }).join('')+(s.dock.length===5?'<button class="space lock" data-action="unlock" aria-label="免费解锁第六个车位">'+icon('lockIcon')+'解锁</button>':'');
 }
 function guideText(){
+  if(grip?.sent){
+    if(grip.ready)return '松手上车';
+    return grip.empty?'巴士正在候客，可以松手':'先按住，等乘客走到车门';
+  }
   if(mode)return tools[mode][4];
   const empty=s.dock.filter((b,i)=>!b&&!View.busy(i)).length;
   if(Game.rush(s))return '末班冲刺 · 还剩 '+s.lanes.flat().length+' 辆';
@@ -74,9 +78,15 @@ function renderGuide(){
   $('undo').disabled=!history.length||s.undo===0;
   $('undo').innerHTML=icon('backIcon')+'撤回 '+s.undo;
   document.querySelector('.guide').classList.toggle('crossing',View.busy());
+  if(grip?.sent){
+    clearTimeout(toastTimer);
+    $('toast').textContent=$('guideText').textContent;
+    $('toast').className=grip.ready?'show release':'show grip';
+  }
   $('board').classList.toggle('choose',mode==='erase');
 }
 function renderLanes(advanced=[]){
+  if(grip?.sent)return;
   const clock=s.moves;
   $('lanes').innerHTML=s.lanes.map((lane,i)=>{
     if(!lane.length)return '';
@@ -129,6 +139,7 @@ function action(label,command,alt=false){
   return '<button class="action '+(alt?'alt':'')+'" data-do="'+command+'">'+label+'</button>';
 }
 function dialog(type,title,content,closable=true){
+  endGrip();
   if(modal==='tactile')cancelProbe();
   document.querySelector('.machine').inert=true;
   View.freeze(true);Feedback.pause(true);modal=type;$('shade').hidden=false;
@@ -136,58 +147,123 @@ function dialog(type,title,content,closable=true){
   $('dialog').scrollTop=0;
   $('dialog').querySelector('button:not([disabled])')?.focus({preventScroll:true});
 }
+const choiceNames={tap:'发车轻震',hold:'松手上车',near:'首位上车轻震',all:'上车轻震'};
 function tactileTitle(){
   if(Feedback.kind==='none')return '手机触感';
-  return (Feedback.kind==='touch'?'发车与上车触感':'上车触感')+' · '+(Feedback.enabled?'开':'关');
+  return (Feedback.kind==='touch'?choiceNames[Feedback.choice]:'上车触感')+' · '+(Feedback.enabled?'开':'关');
 }
-let probeTimer;
-function probeHelp(){
-  if(Feedback.kind!=='touch')return '';
-  return Feedback.enabled?'点一次就好，两次反馈相隔 1.3 秒。':'打开触感后可以试一试。';
-}
+let probe=null;
 function cancelProbe(){
-  clearTimeout(probeTimer);
-  const test=$('vibeTest');
-  if(test)test.disabled=!Feedback.enabled;
-  if($('vibeResult'))$('vibeResult').textContent=probeHelp();
-}
-function tactileSettings(){
-  const native=Feedback.kind==='native',mobile=Feedback.kind==='vibrate',touch=Feedback.kind==='touch';
-  const text=native?'已连接 iPhone 触感版。乘客抵达车门时轻触，坐满时再重一点。':
-    mobile?'乘客上车时轻震，坐满时稍重。密集到达会合并。能否感受到震动取决于手机和浏览器。':
-    touch?'点巴士发车时轻震。乘客上车时也会尝试轻震，部分 iPhone 只允许手指点按时震动。':
-    '此浏览器没有可用的上车震动接口。仍可使用声音和车身动画。';
-  const toggle=!Feedback.allowArrival?'':'<label class="vibe-setting">'+
-    (touch?'发车与上车触感':'乘客上车时震动')+
-    '<input type="checkbox" switch id="vibeEnabled" '+(Feedback.enabled?'checked':'')+'></label>';
-  const test=!Feedback.allowArrival?'':(touch?
-    '<span class="action trial">试一下发车和上车<input type="checkbox" switch id="vibeTest" aria-label="试一下发车和上车"></span>':
-    '<button class="action" id="vibeTest" data-do="pulse">试震一下</button>')+
-    '<div id="vibeResult" role="status">'+probeHelp()+'</div>';
-  const back=s.status==='play'?action('返回暂停菜单','pause',true):action('返回结算','close',true);
-  dialog('tactile','手机触感','<p>'+text+'</p>'+toggle+test+back);
-  if($('vibeEnabled'))$('vibeEnabled').onchange=e=>{
-    Feedback.set(e.target.checked);cancelProbe();
-    renderLanes();
-  };
-  if($('vibeTest')){
-    $('vibeTest').disabled=!Feedback.enabled;
-    if(touch)$('vibeTest').onchange=compareTaps;
+  if(probe){
+    for(const timer of probe.timers)clearTimeout(timer);
+    probe=null;Feedback.stop();
+  }
+  const el=$('vibeTest');
+  if(el)el.disabled=!Feedback.enabled;
+  if($('samples')){
+    $('samples').dataset.step='0';
+    $('answers').hidden=true;
+    $('vibeResult').textContent=Feedback.enabled?'只留意松手后两次亮灯时的触感。':'打开触感后可测试。';
   }
 }
-// The first tick is the user's direct tap, just as when a bus leaves its lane.
-// Keep the delayed sample silent and away from gameplay and saved progress.
-function compareTaps(){
-  const el=$('vibeResult'),test=$('vibeTest');
-  if(!Feedback.enabled||document.hidden||!test)return;
-  test.disabled=true;
-  el.textContent='① 发车　等一秒，试试上车触感';
-  probeTimer=setTimeout(()=>{
-    if(!test.isConnected||document.hidden||!Feedback.enabled)return;
-    Feedback.test();
-    test.disabled=false;
-    el.textContent='② 上车　如果只在第一下震动，当前环境仅支持点车轻震。';
-  },1300);
+function touchOptions(){
+  return '<div id="touchOptions">'+
+    '<div class="pick"><button data-choice="tap">轻点发车</button><button data-choice="hold">按住再松手</button></div>'+
+    '<p id="choiceNote"></p>'+
+    '<div id="samples" data-step="0"><span>①　0.7 秒</span><span>②　1.5 秒</span></div>'+
+    '<button class="action" id="vibeTest" data-do="sample">测试自动上车轻震</button>'+
+    '<div id="vibeResult" role="status"></div>'+
+    '<div id="answers" hidden><button data-choice="near">仅 ① 震</button><button data-choice="all">② 有震</button><button data-choice="none">都没震</button></div>'+
+    '</div>';
+}
+function showChoice(){
+  const notes={
+    tap:'点巴士发车时轻震。下方可单独测试手机能否在乘客上车时自动震动。',
+    hold:'等上一批乘客坐好，按住前排巴士。看到「松手上车」时抬手，首位乘客就会上车。轻点仍可发车。',
+    near:'已选短延迟。巴士进站时乘客就开始走，首位抵达车门时尝试轻震一次。',
+    all:'已选正常上车。乘客抵达车门时尝试轻震，连续上车会合并。'
+  };
+  $('choiceNote').textContent=Feedback.enabled?notes[Feedback.choice]:'触感已关闭，轻点巴士照常发车。';
+  for(const b of $('touchOptions').querySelectorAll('[data-choice]')){
+    b.disabled=!Feedback.enabled;
+    b.setAttribute('aria-pressed',String(b.dataset.choice===Feedback.choice));
+  }
+  if(reduced.matches){
+    const hold=document.querySelector('[data-choice="hold"]');
+    hold.disabled=true;
+    if(Feedback.enabled)$('choiceNote').textContent='已开启减少动态效果。保留发车轻震，按住等候需要乘客行走动画。';
+  }
+  cancelProbe();
+}
+function tactileSettings(){
+  const {kind}=Feedback,manual=kind==='touch';
+  const text=kind==='native'?'已连接 iPhone 触感版。乘客抵达车门时轻触，坐满时再重一点。':
+    kind==='none'?'此浏览器没有可用的手机震动接口。仍可使用声音和车身动画。':
+    '乘客上车时轻震，坐满时稍重。密集到达会合并。能否感受到震动取决于手机和浏览器。';
+  const toggle=kind==='none'?'':'<label class="vibe-setting">'+
+    (manual?'巴士触感':'乘客上车时震动')+
+    '<input type="checkbox" switch id="vibeEnabled" '+(Feedback.enabled?'checked':'')+'></label>';
+  const test=kind==='none'?'':manual?touchOptions():
+    '<button class="action" id="vibeTest" data-do="pulse">试震一下</button><div id="vibeResult" role="status"></div>';
+  const back=s.status==='play'?action('返回游戏','close',true):action('返回结算','close',true);
+  dialog('tactile','手机触感',(manual?'':'<p>'+text+'</p>')+toggle+test+back);
+  if($('vibeEnabled'))$('vibeEnabled').onchange=e=>{
+    Feedback.set(e.target.checked);
+    if(manual)showChoice();
+    else{$('vibeTest').disabled=!Feedback.enabled;$('vibeResult').textContent=''}
+    renderLanes();
+  };
+  if(manual){
+    showChoice();
+    if(Feedback.enabled)Feedback.prepare();
+  }else if($('vibeTest'))$('vibeTest').disabled=!Feedback.enabled;
+}
+// Use a normal button without a switch or sound. Only the person holding the
+// phone can say which of these two timed requests they actually felt.
+async function startSamples(){
+  if(!Feedback.enabled||probe||document.hidden||!$('samples'))return;
+  const current=probe={timers:[]};
+  const start=performance.now();
+  $('answers').hidden=true;
+  $('vibeTest').disabled=true;
+  $('samples').dataset.step='0';
+  $('vibeResult').textContent='等候两次亮灯…';
+  const available=await Feedback.prepare();
+  if(probe!==current)return;
+  const late=performance.now()-start>300;
+  if(!available||late){
+    cancelProbe();$('vibeResult').textContent=available?'准备好了，请再点一次。':'测试暂时不可用，可使用轻点或按住发车。';
+    return;
+  }
+  function schedule(ms,fn){
+    current.timers.push(setTimeout(()=>{
+      if(current===probe&&!document.hidden&&Feedback.enabled)fn();
+    },Math.max(0,ms-(performance.now()-start))));
+  }
+  for(const [step,ms] of [[1,700],[2,1500]])schedule(ms,async()=>{
+    if(performance.now()-start>ms+200){
+      cancelProbe();$('vibeResult').textContent='这次亮灯延迟了，请再测一次。';return;
+    }
+    $('samples').dataset.step=step;
+    const sent=await Feedback.test();
+    if(!sent&&probe===current){
+      cancelProbe();$('vibeResult').textContent='当前环境无法完成测试。轻点和按住仍然可用。';
+    }
+  });
+  schedule(1880,()=>{
+    probe=null;
+    $('samples').dataset.step='0';
+    $('vibeTest').disabled=false;
+    $('vibeResult').textContent='亮灯时哪次震了？选择后只保存在本机。';
+    $('answers').hidden=false;
+  });
+}
+function selectFeedback(value){
+  if(!Feedback.enabled||!$('samples'))return;
+  if(['near','all','none'].includes(value)&&$('answers').hidden)return;
+  Feedback.choose(value==='none'?'tap':value);showChoice();
+  if(value==='near'||value==='all'||value==='hold')$('vibeResult').textContent='已保存，点「返回游戏」即可体验。';
+  if(value==='none')$('choiceNote').textContent='此环境没有自动轻震。保留发车轻震，也可选「按住再松手」对齐首位乘客上车。';
 }
 async function testPulse(){
   const el=$('vibeResult');
@@ -292,6 +368,7 @@ function execute(op,index){
   if(!events){toast('现在无法使用，试试别的车吧');return}
   history.push(before);if(history.length>50)history.shift();
   mode='';dismiss();
+  if(op==='dispatch')Feedback.dispatched();
   if(op==='dispatch'&&Feedback.touchControl)tone(530,.066,0,true);else tone(410);
   draw(group?.lanes,events.length>0);
   if(s.status!=='won')save();
@@ -301,7 +378,7 @@ function execute(op,index){
   if(sending&&!Game.rush(before)&&Game.rush(s))toast('末班冲刺 · 继续点车');
   if(!events.length&&View.busy()){refreshTraffic();return}
   View.animate(before,s,events,from,speed,tone,settleUI,refreshTraffic);
-  if(sending)View.thaw(before,s);
+  if(sending&&!grip?.sent)View.thaw(before,s);
 }
 function tip(){
   if(mode){mode='';draw();return}
@@ -330,8 +407,68 @@ function dispatch(i){
   if(mode && mode!=='boost'){toast(tools[mode][4]);return}
   execute(mode==='boost'?'boost':'dispatch',i);
 }
+// During a deliberate hold, keep the original switch connected until its
+// native release. Dispatch once. A short tap uses the normal change handler.
+function endGrip(){
+  const g=grip;if(!g)return;
+  clearTimeout(g.timer);clearTimeout(g.safety);clearTimeout(g.release);
+  grip=null;
+  if(!g.sent)return;
+  View.releaseDoor();
+  $('lanes').classList.remove('holding');
+  $('toast').className='';
+  renderLanes(g.lanes);renderGuide();
+  View.thaw(g.before,s);
+}
+function beginGrip(e){
+  if(!Feedback.hold||grip||reduced.matches||modal||mode||View.busy()||s.status!=='play')return;
+  if(!e.target.matches('.dispatchSwitch')||e.isPrimary===false||e.button>0||e.touches?.length>1)return;
+  const input=e.target,index=Number(input.closest('.lane').dataset.lane);
+  const g=grip={input,index,sent:false};
+  g.timer=setTimeout(()=>{
+    if(grip!==g)return;
+    if(!input.isConnected||!Feedback.hold||document.hidden||modal||mode||View.busy()){
+      endGrip();return;
+    }
+    const group=Game.plan(s,index,holds());
+    if(group.reason){endGrip();return}
+    g.sent=true;g.lanes=group.lanes;g.before=Game.snapshot(s);
+    input.dataset.sent='1';
+    $('lanes').classList.add('holding');
+    for(const i of g.lanes)$('lanes').querySelector('[data-lane="'+i+'"]').classList.add('leaving');
+    execute('dispatch',index);
+    if(grip!==g)return;
+    const waiting=View.waitAtDoor(()=>{
+      if(grip!==g||g.lifted)return;
+      g.ready=true;renderGuide();
+    });
+    if(!waiting)g.empty=true;
+    renderGuide();
+    // Native gesture cancellation must never leave a stalled queue.
+    g.safety=setTimeout(endGrip,10000);
+  },230);
+}
+function liftGrip(){
+  const g=grip;
+  if(!g||g.lifted)return;
+  if(!g.sent){endGrip();return}
+  g.lifted=true;
+  View.releaseDoor();
+  // change usually arrives immediately after pointerup. Keep the control in
+  // place until then, or release it if the OS cancelled the switch toggle.
+  g.release=setTimeout(endGrip,400);
+}
+$('lanes').addEventListener('pointerdown',beginGrip);
+$('lanes').addEventListener('touchstart',beginGrip,{passive:true});
+window.addEventListener('pointerup',liftGrip,true);
+window.addEventListener('touchend',liftGrip,{passive:true,capture:true});
+window.addEventListener('pointercancel',endGrip,true);
+window.addEventListener('touchcancel',endGrip,{passive:true,capture:true});
+window.addEventListener('blur',endGrip);
 $('lanes').addEventListener('change',e=>{
-  if(!e.target.matches('.dispatchSwitch')||modal||s.status!=='play')return;
+  if(e.target.dataset.sent){if(e.target===grip?.input)endGrip();return}
+  if(grip?.sent||!e.target.matches('.dispatchSwitch')||modal||s.status!=='play')return;
+  endGrip();
   const index=Number(e.target.closest('.lane').dataset.lane);
   dispatch(index);
 });
@@ -349,9 +486,11 @@ $('board').addEventListener('click',e=>{
 $('game').addEventListener('click',e=>{
   const button=e.target.closest('button');
   if(!button&&e.target!==$('shade'))return;
+  if(grip?.sent&&button?.id!=='pause')return;
   const data=button?.dataset||{};
   if(View.busy()&&s.status!=='play'&&!modal){return}
   if(modal){
+    if(data.choice){selectFeedback(data.choice);return}
     const cmd=data.do;
     if(!cmd){
       if(e.target===$('shade')&&s.status==='play')dismiss();
@@ -366,6 +505,7 @@ $('game').addEventListener('click',e=>{
     if(cmd==='pause'){pause();return}
     if(cmd==='tactile'){tactileSettings();return}
     if(cmd==='pulse'){testPulse();return}
+    if(cmd==='sample'){startSamples();return}
     if(cmd==='speed'){speed=speed===1?2:1;save();pause();return}
     if(cmd==='undo'){undo();return}
     if(['unlock','shuffle','rescue'].includes(cmd)){execute(cmd);return}
@@ -393,6 +533,7 @@ $('game').addEventListener('click',e=>{
 });
 function settlePrevious(){restoring=true;settleUI();restoring=false}
 window.addEventListener('keydown',e=>{
+  if(grip?.sent)return;
   if((e.target.tagName==='INPUT'&&e.target.type==='text')||e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
   if(e.key==='Escape'){
     if(s.status!=='play'){if(modal==='levels')settlePrevious();return}
@@ -407,11 +548,12 @@ window.addEventListener('keydown',e=>{
   }
 });
 document.addEventListener('visibilitychange',()=>{
+  if(document.hidden)endGrip();
   if(document.hidden&&modal==='tactile')cancelProbe();
   const paused=document.hidden||!!modal;
   Feedback.pause(paused);View.freeze(paused,speed);
 });
-window.addEventListener('resize',()=>{if(!modal)View.finish();View.connections(s)});
+window.addEventListener('resize',()=>{endGrip();if(!modal)View.finish();View.connections(s)});
 let moodTimer;
 function scheduleMood(){
   clearTimeout(moodTimer);
@@ -420,7 +562,7 @@ function scheduleMood(){
     scheduleMood();
   },6200+Math.random()*3600);
 }
-window.addEventListener('pagehide',()=>{cancelProbe();Feedback.stop();View.finish();save()});
+window.addEventListener('pagehide',()=>{endGrip();cancelProbe();Feedback.stop();View.finish();save()});
 let stored;
 try{stored=JSON.parse(localStorage.getItem(storeKey))}catch{}
 if(stored){
