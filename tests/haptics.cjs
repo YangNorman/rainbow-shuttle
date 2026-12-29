@@ -61,6 +61,8 @@ async function main(){
     assert.equal(device.kind,'touch');assert(device.touchControl);
     assert.equal(device.choice,'tap');
     assert.equal(device.arrived(false),false);
+    device.choose('hold',{remember:false});assert(device.hold);
+    assert.equal(create(env).choice,'tap');
     device.choose('hold');assert(device.hold);assert(!device.early);
     device.dispatched();advance(700);assert(!device.arrived(false));
     device.choose('unknown');assert.equal(create(env).choice,'hold');

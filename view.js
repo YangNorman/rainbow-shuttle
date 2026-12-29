@@ -347,11 +347,20 @@ function waitAtDoor(ready){
   job.door={arrival,ready,waiting:false};
   return true;
 }
-function releaseDoor(){
+function releaseDoor(direct=false){
   const job=running;
   if(!job?.door)return;
-  if(job.door.waiting)job.time=job.door.arrival;
+  const {waiting,arrival}=job.door;
   job.door=null;
+  if(!waiting)return;
+  job.time=arrival;
+  // Apply the first seat in the same input event as the system switch.
+  // Cancel, blur and background paths resume on the normal animation clock.
+  if(direct&&!job.paused&&!document.hidden){
+    job.last=performance.now();
+    paint(job);
+    progress(job.s);
+  }
 }
 function rate(job){return job.speed===1&&job.sprint?1.35:job.speed}
 function frame(now){

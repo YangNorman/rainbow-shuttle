@@ -1,6 +1,6 @@
 # 彩虹巴士 · Rainbow Shuttle
 
-[直接游玩](https://yangnorman.github.io/rainbow-shuttle/) · [在手机上试触感](https://yangnorman.github.io/rainbow-shuttle/#haptics) · [跳到彩虹第 114 关](https://yangnorman.github.io/rainbow-shuttle/?level=114)
+[直接游玩](https://yangnorman.github.io/rainbow-shuttle/) · [直接试用松手上车](https://yangnorman.github.io/rainbow-shuttle/?boarding=hold) · [手机触感设置](https://yangnorman.github.io/rainbow-shuttle/#haptics) · [跳到彩虹第 114 关](https://yangnorman.github.io/rainbow-shuttle/?level=114)
 
 一个手机和电脑都能玩的像素接客小游戏。猫咪站长、巴士、背景和乘客图案由本项目的 SVG、像素阵列和 Canvas 绘制。无需登录，没有广告。触感测试所用的开源库随游戏一起提供。
 
@@ -25,11 +25,12 @@
 
 在暂停菜单开关触感。支持 [Vibration API](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/vibrate) 的触屏设备会在乘客到达车门时尝试轻震，满座稍重。密集上车时自动合并。声音和触感可以分别关闭。设备和系统设置会影响实际效果。
 
-iPhone 微信内可直接打开原网址。默认使用「轻点发车」，依靠 [WebKit 系统开关](https://webkit.org/blog/15865/webkit-features-in-safari-18-0/)提供点按反馈，力度由系统决定。乘客落座时会有短音和局部回弹。可以在暂停菜单打开触感设置，也能直接[进入网页测试](https://yangnorman.github.io/rainbow-shuttle/?v=6#haptics)。
+iPhone 微信内可直接打开原网址。默认使用「轻点发车」，依靠 [WebKit 系统开关](https://webkit.org/blog/15865/webkit-features-in-safari-18-0/)提供点按反馈，力度由系统决定。乘客落座时会有短音和局部回弹。可以在暂停菜单打开触感设置，也能直接[进入网页测试](https://yangnorman.github.io/rainbow-shuttle/?v=7#haptics)。
 
 - 「测试自动上车轻震」使用普通按钮，全程静音。松手约 0.7 秒和 1.5 秒时，页面会依次亮起两个标记并尝试轻震。只按手感选择结果。选项保存在当前浏览器中，测试不会改变游戏存档。
 - 仅 ① 震时，前排乘客会在巴士进站途中开始走。发车后 960 毫秒内首位乘客抵达时尝试一次轻震。路径太长或乘客被挡住时，仍按实际走到车门的时间上车。② 有震时保留普通步速，在上车时分批尝试轻震。两种模式都不会提前扣座位。
-- 都没震时，保留真实点按的轻触。也可以选「按住再松手」。等上一批动画结束，按住前排巴士发车，首位乘客走到门口时会出现「松手上车」。此时抬手，系统的松手反馈有机会和上车同时发生。只需松手一次，其他乘客会自动继续。轻点仍可立即发车。减少动态效果时没有等待动作。
+- 都没震时，保留点按轻触，无需重测。可以[直接试用松手上车](https://yangnorman.github.io/rainbow-shuttle/?boarding=hold)。这个入口沿用当前关卡，只在本次打开时试用手势。若之前关了「巴士触感」，可自行开启或保持关闭。想以后也用，可以到暂停菜单的触感设置里选「按住再松手」。
+- 上一批动画结束后，按住能接到乘客的前排车。看到绿色「松手上车」提示后抬手，首位乘客随这次操作上车。其余乘客自动跟上。手机能否在松手时震动取决于系统。轻点仍可立即发车，开启减少动态效果时没有停在车门前等候的动作。
 - iOS Safari [没有通用振动接口](https://caniuse.com/vibration)，较新的 [WebKit 要求真实用户操作](https://github.com/WebKit/WebKit/commit/fc1ef83)。网页无法判断马达是否真的响应。[微信普通网页的 JS-SDK](https://developers.weixin.qq.com/doc/service/guide/h5/jssdk.html) 未提供 [小游戏的振动接口](https://developers.weixin.qq.com/minigame/dev/api/device/vibrate/wx.vibrateShort.html)。只有运行环境实际暴露 `wx.vibrateShort` 时才会调用它。
 - 可选的网页测试使用 [WebHaptics 0.0.6](https://www.npmjs.com/package/web-haptics/v/0.0.6)，遵循 [MIT 许可](vendor/web-haptics/LICENSE)。两个浏览器模块仅将 .mjs 扩展名和对应导入路径改为 .js，以兼容静态服务器。没有开启音频调试，不向外部服务器提交测试结果。
 - 可选的 [iPhone 原生触感版](https://yangnorman.github.io/rainbow-shuttle/iphone/)通过 Scripting 打开同一游戏页。它与微信内的网页各自存档。

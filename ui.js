@@ -11,7 +11,7 @@ const tools={
 };
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 let s, history=[], mode='', modal='', toastTimer, audio, muted=false, speed=1, wins={}, streak=0, best=0;
-let restoring=false,grip=null;
+let restoring=false,grip=null,holdIntro=false;
 const pageSize=12;
 const ranks=['初识车站','见习司机','街区穿梭','进阶路线','繁忙干线','换乘高手','调度专家','王牌站长'];
 function save(){
@@ -58,6 +58,7 @@ function guideText(){
     return grip.empty?'巴士正在候客，可以松手':'先按住，等乘客走到车门';
   }
   if(mode)return tools[mode][4];
+  if(holdIntro&&Feedback.hold&&!reduced.matches)return '按住前排巴士，看到绿色提示再松手';
   const empty=s.dock.filter((b,i)=>!b&&!View.busy(i)).length;
   if(Game.rush(s))return '末班冲刺 · 还剩 '+s.lanes.flat().length+' 辆';
   if(empty===1)return '只剩一个车位，优先发能坐满的车';
@@ -261,9 +262,14 @@ async function startSamples(){
 function selectFeedback(value){
   if(!Feedback.enabled||!$('samples'))return;
   if(['near','all','none'].includes(value)&&$('answers').hidden)return;
-  Feedback.choose(value==='none'?'tap':value);showChoice();
+  Feedback.choose(value==='none'?'tap':value);
+  holdIntro=value==='hold';
+  showChoice();renderGuide();
   if(value==='near'||value==='all'||value==='hold')$('vibeResult').textContent='已保存，点「返回游戏」即可体验。';
-  if(value==='none')$('choiceNote').textContent='此环境没有自动轻震。保留发车轻震，也可选「按住再松手」对齐首位乘客上车。';
+  if(value==='none'){
+    $('choiceNote').textContent='已保留点车轻震。想在首位乘客上车时感到轻震，可选「按住再松手」。';
+    $('vibeResult').textContent='上面的开关控制点车触感，无需再测。';
+  }
 }
 async function testPulse(){
   const el=$('vibeResult');
@@ -440,7 +446,7 @@ function beginGrip(e){
     if(grip!==g)return;
     const waiting=View.waitAtDoor(()=>{
       if(grip!==g||g.lifted)return;
-      g.ready=true;renderGuide();
+      holdIntro=false;g.ready=true;renderGuide();
     });
     if(!waiting)g.empty=true;
     renderGuide();
@@ -453,7 +459,7 @@ function liftGrip(){
   if(!g||g.lifted)return;
   if(!g.sent){endGrip();return}
   g.lifted=true;
-  View.releaseDoor();
+  View.releaseDoor(true);
   // change usually arrives immediately after pointerup. Keep the control in
   // place until then, or release it if the OS cancelled the switch toggle.
   g.release=setTimeout(endGrip,400);
@@ -466,7 +472,10 @@ window.addEventListener('pointercancel',endGrip,true);
 window.addEventListener('touchcancel',endGrip,{passive:true,capture:true});
 window.addEventListener('blur',endGrip);
 $('lanes').addEventListener('change',e=>{
-  if(e.target.dataset.sent){if(e.target===grip?.input)endGrip();return}
+  if(e.target.dataset.sent){
+    if(e.target===grip?.input){liftGrip();endGrip()}
+    return;
+  }
   if(grip?.sent||!e.target.matches('.dispatchSwitch')||modal||s.status!=='play')return;
   endGrip();
   const index=Number(e.target.closest('.lane').dataset.lane);
@@ -568,7 +577,15 @@ try{stored=JSON.parse(localStorage.getItem(storeKey))}catch{}
 if(stored){
   muted=!!stored.muted;speed=stored.speed===2?2:1;wins=stored.wins||{};best=stored.best||0;streak=stored.streak||0;
 }
-const direct=Number(new URLSearchParams(location.search).get('level'));
+const launch=new URLSearchParams(location.search);
+const direct=Number(launch.get('level'));
+// This link previews the existing gesture without changing the stored choice,
+// selecting a new level, or turning on a preference the player disabled.
+const holdLink=launch.get('boarding')==='hold'&&Feedback.kind==='touch';
+if(holdLink&&!reduced.matches){
+  Feedback.choose('hold',{remember:false});
+  holdIntro=true;
+}
 if(direct>0 && Number.isSafeInteger(direct) && stored?.s?.level!==direct){
   start(direct);
 }else if(stored?.s?.grid?.length===Game.SIZE && stored.s.uses.rescue!==undefined){
@@ -588,7 +605,24 @@ function showTouchTest(){
   try{window.history.replaceState({},'',location.pathname+location.search)}catch{}
 }
 if(!reduced.matches)scheduleMood();
+if(holdLink&&location.hash!=='#haptics'){
+  if(reduced.matches){
+    toast('已开启减少动态效果，保留轻点发车');
+  }else if(!Feedback.enabled){
+    dialog('holdOff','巴士触感已关闭','<p>打开触感后，按住前排巴士，看到绿色「松手上车」时抬手。轻点仍能正常发车。</p>'+
+      '<label class="vibe-setting">巴士触感<input type="checkbox" switch id="vibeEnabled"></label>'+
+      action('保持关闭，继续游戏','close',true));
+    $('vibeEnabled').onchange=e=>{
+      Feedback.set(e.target.checked);
+      dismiss();draw();settlePrevious();
+    };
+  }
+}
 showTouchTest();
 window.addEventListener('hashchange',showTouchTest);
-if(direct && window.history.replaceState)try{window.history.replaceState({},'',location.pathname)}catch{}
+if((direct||holdLink)&&window.history.replaceState)try{
+  launch.delete('level');launch.delete('boarding');
+  const rest=launch.toString();
+  window.history.replaceState({},'',location.pathname+(rest?'?'+rest:'')+location.hash);
+}catch{}
 })();

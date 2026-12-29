@@ -22,7 +22,14 @@ fs.mkdirSync(out,{recursive:true});
       if(!('switch' in HTMLInputElement.prototype)){
         Object.defineProperty(HTMLInputElement.prototype,'switch',{value:true,writable:true,configurable:true});
       }
-      window.taps=[];window.requests=[];
+      window.taps=[];window.requests=[];window.liftCounts=[];
+      // The page listens in the window capture phase. Observe the counter
+      // later in the same event, before the browser can draw the next frame.
+      for(const name of ['pointerup','touchend']){
+        document.addEventListener(name,e=>{
+          if(e.target.matches('.dispatchSwitch[data-sent]'))window.liftCounts.push(parseInt(document.querySelector('#count').textContent,10));
+        },true);
+      }
       document.addEventListener('click',e=>{
         if(e.target.matches('.dispatchSwitch'))window.taps.push({t:performance.now(),direct:e.isTrusted});
         if(e.target.matches('input[switch]:not(.dispatchSwitch):not(#vibeEnabled)'))window.requests.push(performance.now());
@@ -53,8 +60,17 @@ fs.mkdirSync(out,{recursive:true});
       assert.deepEqual(await save(),before);
       await tap('[data-choice='+mode+']');await tap('.close');
     };
-    await page.goto(base+'?v=6#haptics',{waitUntil:'networkidle'});
-    await tap('[data-choice=hold]');await tap('.close');await page.waitForTimeout(320);
+    const holdLink=base+'?boarding=hold';
+    await page.goto(base+'?v=7#haptics',{waitUntil:'networkidle'});
+    await tap('[data-choice=tap]');await tap('.close');
+    const original=await save();
+    const preference=()=>page.evaluate(()=>localStorage.getItem('rainbow-boarding-feedback-v1'));
+    await page.goto(holdLink,{waitUntil:'networkidle'});
+    assert.deepEqual(await save(),original);
+    assert.equal(await preference(),'tap');
+    assert.equal(await page.locator('#shade').isHidden(),true);
+    assert.match(await page.locator('#guideText').innerText(),/按住前排/);
+    await shot('direct');
     await down(2);await page.locator('#toast.release').waitFor();
     await page.waitForTimeout(325);assert.equal(await count(),0);
     assert.equal((await save()).history.length,1);
@@ -67,8 +83,12 @@ fs.mkdirSync(out,{recursive:true});
     assert.equal((await save()).s.moves,1);
     const held=await trace();
     assert.equal(held.taps.length,1);assert(held.taps[0].direct);
+    assert.equal(await page.evaluate(()=>window.liftCounts[0]),1);
     assert.equal(held.requests.length,0);
     await tap('#undo');assert.equal(await count(),0);
+    await page.reload({waitUntil:'networkidle'});
+    assert.doesNotMatch(await page.locator('#guideText').innerText(),/按住前排/);
+    await enter();await tap('[data-choice=hold]');await tap('.close');await page.waitForTimeout(310);
     // Early release and OS cancellation must never double dispatch.
     await down(2);await page.locator('#lanes.holding').waitFor();await up(!wk);
     await idle();assert.equal(await count(),34);assert.equal((await save()).history.length,1);
@@ -95,7 +115,25 @@ fs.mkdirSync(out,{recursive:true});
     const n=(await trace()).requests.length;
     await lane(2).tap();await idle();
     assert.equal((await trace()).requests.length,n);
-    assert.equal(await count(),34);assert.deepEqual(issues,[]);
+    assert.equal(await count(),34);
+    // A player who tapped the switch off must be able to opt in explicitly
+    // without resetting the save, or keep playing with feedback still off.
+    await enter();await tap('#vibeEnabled');await tap('.close');
+    const saved=await save();
+    await page.goto(holdLink,{waitUntil:'networkidle'});
+    assert.equal(await page.locator('#vibeEnabled').isChecked(),false);
+    assert.equal(await page.locator('#vibeTest').count(),0);
+    await shot('disabled');
+    await tap('[data-do=close].action');
+    assert.equal(await page.locator('.dispatchSwitch').count(),0);
+    await page.goto(holdLink,{waitUntil:'networkidle'});
+    await tap('#vibeEnabled');
+    assert.equal(await page.locator('#shade').isHidden(),true);
+    assert.match(await page.locator('#guideText').innerText(),/按住前排/);
+    assert.deepEqual(await save(),saved);
+    assert.equal(await preference(),'tap');
+    await tap('#undo');assert.equal(await count(),0);
+    assert.deepEqual(issues,[]);
     const result={engine,releaseWaitMs:elapsed,firstEarlyRequestMs:early,firstOrdinaryRequestMs:normal,ordinaryRequests:wave.length};
     console.log('Hold, release, single dispatch, short taps, undo, calibration, persistence, opt-out passed',result);
     fs.writeFileSync(out+'/'+engine+'.json',JSON.stringify(result,null,2));

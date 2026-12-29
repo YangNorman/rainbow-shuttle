@@ -22,10 +22,10 @@
       if(typeof env.wx?.vibrateShort==='function')return 'wx';
       return tap?'touch':'none';
     }
-    function choose(value){
+    function choose(value,{remember=true}={}){
       if(!['tap','hold','near','all'].includes(value))return;
       choice=value;windowEnd=-Infinity;
-      try{env.localStorage.setItem(preference,value)}catch{}
+      if(remember)try{env.localStorage.setItem(preference,value)}catch{}
       if(value==='tap'||value==='hold')web?.cancel();
     }
     function prepare(){
