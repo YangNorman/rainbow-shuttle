@@ -1,0 +1,9 @@
+xcuserdata/
+*.xcuserstate
+DerivedData/
+build/
+__pycache__/
+*.mobileprovision
+*.p12
+*.xcarchive
+*.ipa
