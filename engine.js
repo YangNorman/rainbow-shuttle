@@ -389,7 +389,12 @@
   }
 
   function hint(s) {
-    if(s.onRoute)return s.lanes.findIndex(l=>l[0]?.id===s.moves);
+    if(s.onRoute){
+      const i=s.lanes.findIndex(l=>l[0]?.id===s.moves);
+      // An earlier dispatch can reserve a different bay while another bus is
+      // leaving. The same order no longer guarantees two adjacent spaces.
+      if(!plan(s,i).reason)return i;
+    }
     const scores=choices(s).map(({i,vehicles})=>{
       const {n,capacity}=opportunity(s,vehicles);
       return {i,score:(n===capacity?400:0)+n+1/(1+vehicles[0].id)};
